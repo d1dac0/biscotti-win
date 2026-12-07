@@ -11,6 +11,7 @@ layer (`biscotti-core`, issue #133).
 | --- | --- | --- |
 | `biscotti-core` | `desktop/core/` | Models, encrypted meeting store, tags, history search |
 | `biscotti-transcription` | `desktop/transcription/` | Whisper models and downloads, WAV handling, live windowed transcription |
+| `biscotti-ai` | `desktop/ai/` | Local Ollama client, summary prompts and parsing, speaker-match evidence |
 
 Each crate is standalone (no root workspace) so it can be built and tested on
 its own: `cd desktop/core && cargo test`.
@@ -63,7 +64,28 @@ load-bearing choices are in `desktop/docs/transcription.md`. In short:
 Serialization: `TranscriptLine { speaker, text, startSeconds, endSeconds,
 words[] }` is mapped to camelCase DTOs by the shell.
 
+## `biscotti-ai`
 
+The full API is documented in `desktop/ai/README.md`; the load-bearing choices
+are in `desktop/docs/summarization.md`. In short:
+
+- `OllamaClient::new(model)` targets `http://127.0.0.1:11434`;
+  `check_readiness()` returns `OllamaReadiness { serverAvailable, models,
+  error }` with `describe(selected)` for the settings UI, and `generate(prompt)`
+  is one non-streaming pass. Cloud/remote models are filtered out.
+- `SummaryPreferences { length, guidance }` maps the settings fields
+  (`summary_length`, `summary_guidance`) and validates them
+  (`SummaryPreferences::from_settings`).
+- `Summarizer::new(backend, preferences)` implements `LlmBackend` over either
+  `OllamaClient` or `FakeBackend`; `summarize(segments, context, progress)`
+  returns `Option<SummaryNotes>` (None for an empty transcript) and uses
+  map-reduce above the 24 000-character budget.
+- `SummaryNotes { summary, actionItems, title, participants }` is the parsed
+  section contract; `parse_summary` is the parser.
+- `supported_matches` filters the model's participant claims to the ones the
+  transcript supports (roster only normalizes casing).
+
+## Planned Tauri commands
 
 These are the commands the data layer enables. They are not registered yet; the
 shell slice adds them in `desktop/src-tauri/`. Names and payloads are the
@@ -89,6 +111,9 @@ contract to implement against.
 | `transcribe_audio` | `WhisperEngine::transcribe(wav, options)` | `{ wavBase64 or path, language?, vocabulary? }` | `TranscriptLineDto[]` |
 | `start_live_transcription` | `LiveWorker::new` + a polling thread over `biscotti-core` audio | `{ meetingId }` | `{ started: true }` |
 | `stop_live_transcription` | `begin_completing()` + drain | `{ meetingId }` | `{ lines, warnings }` |
+| `check_ollama` | `OllamaClient::check_readiness()` | `{ model? }` | `{ serverAvailable, models, error, message }` |
+| `summarize_meeting` | `Summarizer::summarize` | `{ meetingId, model, preferences, attendees?, calendar? }` | `SummaryDto` + progress events |
+| `ask_meeting` | `build_custom_prompt` + `OllamaClient::generate` | `{ meetingId, question }` | `{ answer }` |
 
 Notes for the shell:
 
