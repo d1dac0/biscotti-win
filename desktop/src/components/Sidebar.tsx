@@ -8,6 +8,7 @@ type SidebarProps = {
   route: Route;
   onNavigate: (route: Route) => void;
   recording: { startedAt: number } | null;
+  liveLineCount?: number;
   now: Date;
   upcoming: UpcomingEvent[];
 };
@@ -21,6 +22,7 @@ export function Sidebar({
   route,
   onNavigate,
   recording,
+  liveLineCount = 0,
   now,
   upcoming,
 }: SidebarProps) {
@@ -64,7 +66,10 @@ export function Sidebar({
               <span className="recording-row-title">Quick recording</span>
               <span className="recording-row-meta">
                 <span className="rec-dot" />
-                <span>Recording</span>
+                <span>
+                  Recording
+                  {liveLineCount > 0 ? ` · ${liveLineCount} lines` : ""}
+                </span>
                 <span className="recording-row-elapsed">{elapsed}</span>
               </span>
             </div>

@@ -194,6 +194,7 @@ The shell emits these events to the UI:
 | `recording://toggle` | `boolean` (currently recording) | Tray "Start/Stop recording" or the global hotkey |
 | `recording://state` | `boolean` | After `set_recording_state`, as a mirror |
 | `navigation://route` | `"settings"` | Tray "Settings" |
+| `transcription://line` | `{ speaker, text, startSeconds, endSeconds }` | Live transcription produced a line while recording |
 
 The hotkey is persisted in `biscotti-core` settings (`recording_hotkey`) and
 the tray label follows the same recording state as the toolbar.
@@ -208,14 +209,18 @@ Also registered (issue #138, first slice):
 | `save_settings` | `commands::save_settings` | `{ settings }` | `AppSettings` |
 | `start_recording` | `recording::start_recording` | `{ title? }` | `{ meetingId, startedUtc }` |
 | `stop_recording` | `recording::stop_recording` | — | `{ meetingId, elapsedSeconds, micBytes, systemBytes, silenceWarnings }` |
-| `recording_status` | `recording::recording_status` | — | `{ elapsedSeconds, micBytes, systemBytes, micRms, systemRms, silenceWarningActive, silenceWarnings, deviceWarnings[] } \| null` |
+| `recording_status` | `recording::recording_status` | — | `{ elapsedSeconds, micBytes, systemBytes, micRms, systemRms, silenceWarningActive, silenceWarnings, deviceWarnings[], liveLines } \| null` |
 | `transcribe_meeting` | `transcription::transcribe_meeting` | `{ id }` | `{ meetingId, lineCount, durationSeconds }` |
 
 Recording writes `mic.wav` and `sys.wav` in the meeting folder as authenticated
 encrypted containers (`BISCWAV1`, AES-256-GCM frames, per-meeting key wrapped by
 DPAPI) - see `desktop/docs/audio-encryption.md`. Starting creates the meeting
 with status `recording`; stopping seals the files and sets it to
-`transcriptionPending`.
+`transcriptionPending`. Live transcription runs while recording when the
+selected Whisper model is downloaded: a background thread re-reads the growing
+encrypted containers, feeds complete 30 s windows through `LiveWorker`, emits
+`transcription://line` and saves the collected lines on stop (unless a final
+transcript already exists).
 
 The shell opens `biscotti-core`'s default store at startup and manages it as
 `ShellStore` state. The frontend uses `list_meetings` when running under Tauri
