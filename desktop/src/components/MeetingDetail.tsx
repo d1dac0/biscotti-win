@@ -3,7 +3,9 @@ import type { Meeting } from "../data/fixtures";
 import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
 import {
+  addMeetingTag,
   loadMeetingDetail,
+  removeMeetingTag,
   summarizeMeeting,
   transcribeMeeting,
   type MeetingDetailDto,
@@ -71,6 +73,7 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [channel, setChannel] = useState<AudioChannel>("mic");
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
+  const [tagDraft, setTagDraft] = useState("");
   const playerRef = useRef<MeetingAudioPlayer | null>(null);
   if (playerRef.current === null) playerRef.current = new MeetingAudioPlayer();
 
@@ -94,6 +97,24 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       setPlaying(false);
       setTranscribeError(String(error));
     }
+  };
+
+  // Tags are saved immediately; the detail keeps the returned list.
+  const changeTags = async (change: () => Promise<string[]>) => {
+    setTranscribeError(null);
+    try {
+      const tags = await change();
+      setDetail((current) => (current ? { ...current, tags } : current));
+    } catch (error) {
+      setTranscribeError(String(error));
+    }
+  };
+
+  const submitTag = () => {
+    const tag = tagDraft.trim();
+    if (!tag) return;
+    setTagDraft("");
+    void changeTags(() => addMeetingTag(meeting.id, tag));
   };
 
   const togglePlayback = () => {
@@ -220,6 +241,34 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                   {name}
                 </span>
               ))}
+            </div>
+          ) : null}
+          {detail ? (
+            <div className="tag-row">
+              {detail.tags.map((tag) => (
+                <span className="tag-chip" key={tag}>
+                  {tag}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${tag}`}
+                    onClick={() =>
+                      void changeTags(() => removeMeetingTag(meeting.id, tag))
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              <input
+                className="tag-input"
+                value={tagDraft}
+                placeholder="Add tag"
+                aria-label="Add tag"
+                onChange={(event) => setTagDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") submitTag();
+                }}
+              />
             </div>
           ) : null}
         </div>

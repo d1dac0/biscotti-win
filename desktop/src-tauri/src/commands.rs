@@ -171,6 +171,66 @@ pub fn get_meeting(state: State<ShellStore>, id: String) -> Result<MeetingDetail
     Ok(meeting_detail(&meeting))
 }
 
+/// One tag with how many meetings carry it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TagSummaryDto {
+    pub name: String,
+    pub count: usize,
+}
+
+/// Adds a tag to a meeting and returns the meeting's tags.
+#[tauri::command]
+pub fn add_meeting_tag(
+    state: State<ShellStore>,
+    id: String,
+    tag: String,
+) -> Result<Vec<String>, String> {
+    let uuid =
+        uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
+    state
+        .store
+        .add_tag(uuid, &tag)
+        .map_err(|error| error.to_string())?;
+    Ok(state
+        .store
+        .load(uuid)
+        .map_err(|error| error.to_string())?
+        .tags)
+}
+
+/// Removes a tag from a meeting and returns the meeting's tags.
+#[tauri::command]
+pub fn remove_meeting_tag(
+    state: State<ShellStore>,
+    id: String,
+    tag: String,
+) -> Result<Vec<String>, String> {
+    let uuid =
+        uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
+    state
+        .store
+        .remove_tag(uuid, &tag)
+        .map_err(|error| error.to_string())?;
+    Ok(state
+        .store
+        .load(uuid)
+        .map_err(|error| error.to_string())?
+        .tags)
+}
+
+/// Every tag with its meeting count, most used first.
+#[tauri::command]
+pub fn list_tags(state: State<ShellStore>) -> Result<Vec<TagSummaryDto>, String> {
+    let tags = state.store.tags().map_err(|error| error.to_string())?;
+    Ok(tags
+        .into_iter()
+        .map(|tag| TagSummaryDto {
+            name: tag.tag,
+            count: tag.count,
+        })
+        .collect())
+}
 /// Registers the store used by the commands.
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open_default()?;
@@ -272,6 +332,21 @@ mod tests {
         assert_eq!(detail.action_items, vec!["send"]);
         assert_eq!(detail.timestamped_notes[0].text, "early");
         assert_eq!(detail.transcript[0].start_seconds, 1.0);
+    }
+
+    #[test]
+    fn tags_are_added_removed_and_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        let meeting = Meeting::new("Tagged");
+        store.create(&meeting).unwrap();
+        store.add_tag(meeting.id, "client").unwrap();
+        store.add_tag(meeting.id, "urgent").unwrap();
+        let tags = store.tags().unwrap();
+        assert_eq!(tags.len(), 2);
+        assert!(tags.iter().all(|tag| tag.count == 1));
+        store.remove_tag(meeting.id, "urgent").unwrap();
+        assert_eq!(store.load(meeting.id).unwrap().tags, vec!["client"]);
     }
 
     #[test]

@@ -1373,3 +1373,57 @@ button.transcript-time:hover:not(:disabled) {
 button.transcript-time:disabled {
   cursor: default;
 }
+/* Meeting tags */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  background: var(--neutral-chip);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+}
+
+.tag-chip button {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tag-chip button:hover {
+  background: var(--hairline);
+  color: var(--ink);
+}
+
+.tag-input {
+  height: 20px;
+  min-width: 90px;
+  padding: 0 6px;
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11.5px;
+}
+
+.tag-input:focus-visible {
+  border-color: var(--control-stroke);
+  outline: none;
+  background: var(--elevated-fill);
+}

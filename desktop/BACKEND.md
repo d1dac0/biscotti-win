@@ -140,9 +140,9 @@ contract to implement against.
 | `create_meeting` | `store.create_new(title)` | `{ title }` | `MeetingDto` |
 | `save_meeting` | `store.save(&meeting)` | `{ meeting }` | `MeetingDto` |
 | `delete_meeting` | `store.delete(id)` | `{ id }` | `{ deleted: bool }` |
-| `add_meeting_tag` | `store.add_tag(id, tag)` | `{ id, tag }` | `{ changed: bool }` |
-| `remove_meeting_tag` | `store.remove_tag(id, tag)` | `{ id, tag }` | `{ changed: bool }` |
-| `list_tags` | `store.tags()` | — | `TagSummary[]` |
+| `add_meeting_tag` | `commands::add_meeting_tag` | `{ id, tag }` | `string[]` (the meeting tags) |
+| `remove_meeting_tag` | `commands::remove_meeting_tag` | `{ id, tag }` | `string[]` (the meeting tags) |
+| `list_tags` | `commands::list_tags` | - | `{ name, count }[]` |
 | `rename_tag` | `store.rename_tag(from, to)` | `{ from, to }` | `{ changed: string[] }` |
 | `delete_tag` | `store.delete_tag(tag)` | `{ tag }` | `{ changed: string[] }` |
 | `search_meetings` | `store.search(query)` | `{ query }` | `SearchHit[]` |
