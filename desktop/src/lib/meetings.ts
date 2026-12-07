@@ -191,3 +191,9 @@ export async function deleteMeetings(ids: string[]): Promise<string[]> {
   if (!inTauri()) return [];
   return invokeCommand<string[]>("delete_meetings", { ids });
 }
+export type ImportedDto = { meeting: MeetingRowDto; sourceSeconds: number };
+
+/** Imports an audio file (WAV/MP3/M4A) as a new meeting. */
+export async function importAudio(path: string): Promise<ImportedDto> {
+  return invokeCommand<ImportedDto>("import_audio", { path });
+}

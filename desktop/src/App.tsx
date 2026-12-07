@@ -9,10 +9,11 @@ import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
 import { loadUpcomingEvents, toUpcomingEvent } from "./lib/calendar";
-import { deleteMeetings, loadMeetings } from "./lib/meetings";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { deleteMeetings, importAudio, loadMeetings } from "./lib/meetings";
 import { startRecording, stopRecording } from "./lib/recording";
 import type { Route } from "./lib/routes";
-import { onShellEvent, setRecordingState } from "./lib/tauri";
+import { onShellEvent, inTauri, setRecordingState } from "./lib/tauri";
 import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
 
 export default function App() {
@@ -42,6 +43,28 @@ export default function App() {
         }
       })
       .catch((error) => console.error("Biscotti: calendar load failed", error));
+  }, []);
+
+  // Dropping an audio file on the window imports it as a meeting.
+  useEffect(() => {
+    if (!inTauri()) return;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWindow()
+      .onDragDropEvent((event) => {
+        if (event.payload.type !== "drop") return;
+        const path = event.payload.paths.find((candidate) =>
+          /\.(wav|mp3|m4a|aac|mp4)$/i.test(candidate),
+        );
+        if (!path) return;
+        void importAudio(path)
+          .then(() => loadMeetings(allMeetings))
+          .then(setMeetings)
+          .catch((error) => setRecordingError(String(error)));
+      })
+      .then((stop) => {
+        unlisten = stop;
+      });
+    return () => unlisten?.();
   }, []);
 
   // Countdowns tick every 30s; the REC counter every second.
