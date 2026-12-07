@@ -9,6 +9,7 @@
 //!
 //! * [`devices`] — endpoint enumeration, stable endpoint IDs, selection
 //!   recovery and mid-recording change warnings.
+//! * [`access`] — first-run check that both default channels can be opened.
 //! * [`engine`] — the [`CaptureEngine`] trait, the Windows WASAPI
 //!   implementation, and [`FakeEngine`] for hardware-free tests.
 //! * [`resample`] — the anti-alias downmixer that mirrors the .NET recorder.
@@ -40,6 +41,7 @@
 //! # Ok::<(), biscotti_capture::CaptureError>(())
 //! ```
 
+pub mod access;
 pub mod devices;
 pub mod engine;
 pub mod error;
@@ -56,6 +58,7 @@ pub mod wasapi_loopback;
 #[cfg(windows)]
 pub mod wasapi_mic;
 
+pub use access::{CaptureAccess, ChannelAccess};
 pub use devices::{
     CaptureKind, DeviceSelection, DeviceSnapshot, DeviceWarning, MicrophoneDevice, OutputDevice,
     ResolvedDevices,
