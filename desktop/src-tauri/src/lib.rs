@@ -6,6 +6,7 @@
 mod calendar;
 mod commands;
 mod csv;
+mod followups;
 mod integration;
 mod playback;
 mod recording;
@@ -55,6 +56,7 @@ pub fn run() {
             csv::export_meetings_csv,
             csv::preview_meetings_csv,
             csv::import_meetings_csv,
+            followups::ask_meeting,
         ])
         .setup(|app| {
             integration::setup(app)?;

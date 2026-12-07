@@ -4,6 +4,7 @@ import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
 import {
   addMeetingTag,
+  askMeeting,
   exportMeetingMarkdown,
   loadMeetingDetail,
   removeMeetingTag,
@@ -76,6 +77,9 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [position, setPosition] = useState(0);
   const [tagDraft, setTagDraft] = useState("");
   const [copied, setCopied] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const playerRef = useRef<MeetingAudioPlayer | null>(null);
   if (playerRef.current === null) playerRef.current = new MeetingAudioPlayer();
 
@@ -129,6 +133,21 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       window.setTimeout(() => setCopied(false), 2_000);
     } catch (error) {
       setTranscribeError(String(error));
+    }
+  };
+
+  const ask = async () => {
+    const text = question.trim();
+    if (!text) return;
+    setAsking(true);
+    setTranscribeError(null);
+    try {
+      const reply = await askMeeting(meeting.id, text);
+      setAnswer(reply.answer);
+    } catch (error) {
+      setTranscribeError(String(error));
+    } finally {
+      setAsking(false);
     }
   };
 
@@ -343,6 +362,28 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
           </button>
         ))}
       </nav>
+
+      {detail !== null ? (
+        <div className="ask-row">
+          <input
+            value={question}
+            placeholder="Ask about this meeting…"
+            aria-label="Ask about this meeting"
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void ask();
+            }}
+          />
+          <button
+            type="button"
+            disabled={asking || !inTauri()}
+            onClick={() => void ask()}
+          >
+            {asking ? "Asking…" : "Ask"}
+          </button>
+        </div>
+      ) : null}
+      {answer ? <div className="ask-answer">{answer}</div> : null}
 
       <div className="detail-body">
         {detail === null ? (
