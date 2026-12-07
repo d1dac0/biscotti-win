@@ -8,6 +8,7 @@ import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
 import type { Route } from "./lib/routes";
+import { onShellEvent, setRecordingState } from "./lib/tauri";
 import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
 
 const RECENT_MEETINGS = allMeetings.slice(0, 3);
@@ -55,6 +56,28 @@ export default function App() {
       return { startedAt };
     });
   }, []);
+
+  // The tray and the global hotkey ask the frontend to toggle; the frontend
+  // reports the resulting state back so the tray label stays in sync.
+  const firstRecordingSync = useRef(true);
+  useEffect(() => {
+    const unlisteners: Array<() => void> = [];
+    void onShellEvent<boolean>("recording://toggle", toggleRecording).then(
+      (unlisten) => unlisteners.push(unlisten),
+    );
+    void onShellEvent<string>("navigation://route", (route) =>
+      setRoute(route as Route),
+    ).then((unlisten) => unlisteners.push(unlisten));
+    return () => unlisteners.forEach((unlisten) => unlisten());
+  }, [toggleRecording]);
+
+  useEffect(() => {
+    if (firstRecordingSync.current) {
+      firstRecordingSync.current = false;
+      return;
+    }
+    void setRecordingState(recording !== null, true);
+  }, [recording]);
 
   const handleQueryChange = useCallback(
     (value: string) => {

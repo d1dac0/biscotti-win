@@ -943,3 +943,66 @@
   color: var(--ink-secondary);
   text-align: right;
 }
+
+.settings-row-column {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-hotkey {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-hotkey input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 8px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.settings-hotkey input:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: -1px;
+}
+
+.settings-hotkey button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 8px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.settings-hotkey button:hover:not(:disabled) {
+  background: var(--neutral-chip);
+}
+
+.settings-hotkey button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-ok,
+.settings-error {
+  font-size: 12.5px;
+}
+
+.settings-ok {
+  color: var(--sage);
+}
+
+.settings-error {
+  color: var(--signal-red-text);
+}
