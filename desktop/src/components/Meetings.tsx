@@ -1,12 +1,11 @@
 import type { Meeting } from "../data/fixtures";
-import { meetingSubtitle } from "../data/fixtures";
 import {
   calendarDayDiff,
   meetingSecondLine,
   shortDate,
 } from "../lib/format";
-import { AvatarCluster } from "./Avatar";
 import { Icon } from "./Icon";
+import { MeetingDetail } from "./MeetingDetail";
 
 type MeetingsProps = {
   meetings: Meeting[];
@@ -90,20 +89,7 @@ export function Meetings({
       </div>
 
       {selected ? (
-        <div className="placeholder">
-          <AvatarCluster
-            people={selected.participants}
-            totalCount={selected.participantCount}
-            size={32}
-            showLeadingRecordingAvatar
-            maxCount={8}
-          />
-          <div className="placeholder-title">{selected.title}</div>
-          <div className="placeholder-meta">{meetingSubtitle(selected)}</div>
-          <div className="placeholder-text">
-            Transcript and notes arrive with the Rust data layer.
-          </div>
-        </div>
+        <MeetingDetail meeting={selected} />
       ) : (
         <div className="placeholder">
           <span className="placeholder-icon">

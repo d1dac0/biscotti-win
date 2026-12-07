@@ -85,6 +85,91 @@ fn push_person(people: &mut Vec<PersonRow>, name: &str) {
     });
 }
 
+/// A timestamped note in the meeting detail.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteDto {
+    pub text: String,
+    pub start_seconds: f64,
+}
+
+/// One transcript line in the meeting detail.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptLineDto {
+    pub speaker: String,
+    pub text: String,
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+}
+
+/// The full meeting the detail pane shows.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingDetailDto {
+    pub id: String,
+    pub title: String,
+    pub started_utc: String,
+    pub ended_utc: Option<String>,
+    pub processing_status: String,
+    pub summary: Option<String>,
+    pub notes: Option<String>,
+    pub action_items: Vec<String>,
+    pub tags: Vec<String>,
+    pub calendar_attendees: Vec<String>,
+    pub timestamped_notes: Vec<NoteDto>,
+    pub transcript: Vec<TranscriptLineDto>,
+}
+
+/// Maps a stored meeting to the detail DTO (transcript in timeline order).
+pub fn meeting_detail(meeting: &Meeting) -> MeetingDetailDto {
+    let mut transcript: Vec<TranscriptLineDto> = meeting
+        .transcript
+        .0
+        .iter()
+        .map(|line| TranscriptLineDto {
+            speaker: line.speaker.clone(),
+            text: line.text.clone(),
+            start_seconds: line.start_seconds,
+            end_seconds: line.end_seconds,
+        })
+        .collect();
+    transcript.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+
+    let mut notes: Vec<NoteDto> = meeting
+        .timestamped_notes
+        .iter()
+        .map(|note| NoteDto {
+            text: note.text.clone(),
+            start_seconds: note.start_seconds,
+        })
+        .collect();
+    notes.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+
+    MeetingDetailDto {
+        id: meeting.id.to_string(),
+        title: meeting.title.clone(),
+        started_utc: meeting.started_utc.to_rfc3339(),
+        ended_utc: meeting.ended_utc.map(|end| end.to_rfc3339()),
+        processing_status: meeting.processing_status.as_str().to_string(),
+        summary: meeting.summary.clone(),
+        notes: meeting.notes.clone(),
+        action_items: meeting.action_items.clone(),
+        tags: meeting.tags.clone(),
+        calendar_attendees: meeting.calendar_attendees.clone(),
+        timestamped_notes: notes,
+        transcript,
+    }
+}
+
+/// One meeting with its transcript, summary and notes.
+#[tauri::command]
+pub fn get_meeting(state: State<ShellStore>, id: String) -> Result<MeetingDetailDto, String> {
+    let uuid = uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
+    let meeting = state.store.load(uuid).map_err(|error| error.to_string())?;
+    Ok(meeting_detail(&meeting))
+}
+
 /// Registers the store used by the commands.
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open_default()?;
@@ -155,6 +240,31 @@ mod tests {
         let names: Vec<&str> = row.participants.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["Maya Chen", "Speaker 1"]);
         assert_eq!(row.participant_count, 2);
+    }
+
+    #[test]
+    fn details_keep_transcript_and_notes_in_order() {
+        let mut meeting = Meeting::new("Detail");
+        meeting.processing_status = biscotti_core::MeetingProcessingStatus::Complete;
+        meeting.action_items = vec!["send".into()];
+        meeting.timestamped_notes = vec![
+            biscotti_core::TimestampedNote { text: "later".into(), start_seconds: 9.0 },
+            biscotti_core::TimestampedNote { text: "early".into(), start_seconds: 1.0 },
+        ];
+        for (i, start) in [5.0f64, 1.0].into_iter().enumerate() {
+            meeting.transcript.push(TranscriptSegment {
+                speaker: "You".into(),
+                text: format!("line {i}"),
+                start_seconds: start,
+                end_seconds: start + 1.0,
+                ..TranscriptSegment::default()
+            });
+        }
+        let detail = meeting_detail(&meeting);
+        assert_eq!(detail.processing_status, "complete");
+        assert_eq!(detail.action_items, vec!["send"]);
+        assert_eq!(detail.timestamped_notes[0].text, "early");
+        assert_eq!(detail.transcript[0].start_seconds, 1.0);
     }
 
     #[test]
