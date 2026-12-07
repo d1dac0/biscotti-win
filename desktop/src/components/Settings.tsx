@@ -196,6 +196,16 @@ export function Settings() {
     }
   };
 
+  const updateSettings = async (patch: AppSettingsJson) => {
+    if (!appSettings) return;
+    setError(null);
+    try {
+      setAppSettings(await saveSettings({ ...appSettings, ...patch }));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
   const refreshOllama = async () => {
     setError(null);
     try {
@@ -284,6 +294,30 @@ export function Settings() {
                     </div>
                   ))
                 )}
+                {models && models.length > 0 ? (
+                  <div className="settings-model">
+                    <span className="settings-model-name">Active model</span>
+                    <select
+                      className="settings-select"
+                      aria-label="Whisper model"
+                      value={
+                        (appSettings?.WhisperModelId as string) ??
+                        "large-v3-turbo"
+                      }
+                      onChange={(event) =>
+                        void updateSettings({
+                          WhisperModelId: event.target.value,
+                        })
+                      }
+                    >
+                      {models.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.id}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : null}
               </div>
               <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Calendars</span>
@@ -358,6 +392,15 @@ export function Settings() {
                 )}
               </div>
               <div className="settings-row settings-row-column">
+                <span className="settings-row-title">MCP server</span>
+                <span className="settings-row-detail settings-detail-left">
+                  Lets Claude Desktop, LM Studio or another MCP client read
+                  your meeting notes locally. It is read-only and speaks stdio:
+                  point the client at the <code>biscotti-mcp</code> binary.
+                  Setup details are in <code>desktop/mcp/README.md</code>.
+                </span>
+              </div>
+              <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Custom vocabulary</span>
                 <textarea
                   className="settings-vocabulary"
@@ -391,6 +434,9 @@ export function Settings() {
                     Copy CSV
                   </button>
                 </div>
+                <span className="settings-row-detail settings-detail-left">
+                  Markdown export is in each meeting's detail.
+                </span>
                 <div className="settings-model">
                   <input
                     type="file"
@@ -445,11 +491,35 @@ export function Settings() {
                       {ollama.message}
                     </span>
                     {ollama.models.length > 0 ? (
-                      <div className="settings-model-list">
-                        {ollama.models.map((model) => (
-                          <span key={model.name}>{model.display}</span>
-                        ))}
-                      </div>
+                      <>
+                        <div className="settings-model-list">
+                          {ollama.models.map((model) => (
+                            <span key={model.name}>{model.display}</span>
+                          ))}
+                        </div>
+                        <div className="settings-model">
+                          <span className="settings-model-name">Active model</span>
+                          <select
+                            className="settings-select"
+                            aria-label="Summary model"
+                            value={
+                              (appSettings?.OllamaModel as string) ??
+                              ollama.selected
+                            }
+                            onChange={(event) =>
+                              void updateSettings({
+                                OllamaModel: event.target.value,
+                              })
+                            }
+                          >
+                            {ollama.models.map((model) => (
+                              <option key={model.name} value={model.name}>
+                                {model.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
                     ) : null}
                     <div>
                       <button type="button" onClick={() => void refreshOllama()}>
