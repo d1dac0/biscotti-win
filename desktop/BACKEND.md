@@ -162,6 +162,9 @@ contract to implement against.
 | `upcoming_events` | `calendar::upcoming_events` | - | `{ events: UpcomingEventDto[], warnings[] }` |
 | `read_audio_window` | `playback::read_audio_window` | `{ id, channel?, offsetSeconds?, seconds? }` | `{ pcmBase64, offsetSeconds, totalSeconds, sampleRate }` |
 | `export_meeting_markdown` | `transfer::export_meeting_markdown` | `{ id }` | `string` (Markdown, no audio) |
+| `export_meetings_csv` | `csv::export_meetings_csv` | - | `string` (CSV v1, all meetings) |
+| `preview_meetings_csv` | `csv::preview_meetings_csv` | `{ csv }` | `{ ready, duplicates, invalidRows[], meetings[] }` |
+| `import_meetings_csv` | `csv::import_meetings_csv` | `{ csv }` | `{ imported, duplicates }` |
 
 Notes for the shell:
 
