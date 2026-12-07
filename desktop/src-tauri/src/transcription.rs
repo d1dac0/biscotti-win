@@ -12,7 +12,7 @@ use biscotti_transcription::engine::{TranscribeOptions, Transcriber};
 use biscotti_transcription::live::{AudioWindowSource, LiveChannel, LiveWorker};
 use biscotti_transcription::models::{ModelStore, WhisperModel};
 use biscotti_transcription::prompt::build_initial_prompt;
-use biscotti_transcription::transcript::merge_channels;
+use biscotti_transcription::transcript::{merge_channels, TranscriptLine};
 use biscotti_transcription::wav::wav_bytes;
 use biscotti_transcription::whisper_engine::WhisperEngine;
 use serde::Serialize;
@@ -31,25 +31,56 @@ pub struct Transcribed {
 }
 
 /// Reads bounded windows from one encrypted channel file.
-struct EncryptedWindowSource {
+///
+/// The file may still be growing while a recording runs: [`Self::refresh`]
+/// re-reads it when its size changed, so the live worker sees complete frames
+/// only (a partial frame is reported as a truncated tail and dropped).
+pub struct EncryptedWindowSource {
     reader: Option<EncryptedAudioReader>,
+    path: Option<std::path::PathBuf>,
+    seen_len: u64,
 }
 
 impl EncryptedWindowSource {
-    fn open(path: &Path) -> Result<Self, String> {
+    pub fn open(path: &Path) -> Result<Self, String> {
         if !path.exists() {
-            return Ok(Self { reader: None });
+            return Ok(Self {
+                reader: None,
+                path: None,
+                seen_len: 0,
+            });
         }
         let reader = EncryptedAudioReader::open(path)
             .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        let seen_len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         Ok(Self {
             reader: Some(reader),
+            path: Some(path.to_path_buf()),
+            seen_len,
         })
+    }
+
+    /// Re-reads the file when it grew; cheap when it did not.
+    pub fn refresh(&mut self) -> Result<(), String> {
+        let (Some(reader), Some(path)) = (&mut self.reader, &self.path) else {
+            return Ok(());
+        };
+        let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        if len == self.seen_len {
+            return Ok(());
+        }
+        reader
+            .refresh(path)
+            .map_err(|error| format!("Could not read {}: {error}", path.display()))?;
+        self.seen_len = len;
+        Ok(())
     }
 }
 
 impl AudioWindowSource for EncryptedWindowSource {
     fn readable_len(&mut self) -> biscotti_transcription::Result<u64> {
+        // A refresh failure must not kill the worker; the last good view stays.
+        let _ = self.refresh();
         Ok(self.reader.as_ref().map(|r| r.pcm_len()).unwrap_or(0))
     }
 
@@ -77,24 +108,30 @@ fn drain<T: Transcriber>(
     )
     .with_options(options);
     worker.begin_completing();
-    let mut mic_lines = Vec::new();
-    let mut system_lines = Vec::new();
+    let mut collected = Vec::new();
     while !worker.is_drained()? {
         let outcome = worker.process_once()?;
-        for line in outcome.lines {
-            if line.speaker == "You" {
-                mic_lines.push(line);
-            } else {
-                system_lines.push(line);
-            }
-        }
+        collected.extend(outcome.lines);
     }
-    Ok(merge_channels(mic_lines, system_lines, "You"))
+    Ok(merge_channel_lines(collected))
 }
 
-fn to_segments(
-    lines: Vec<biscotti_transcription::transcript::TranscriptLine>,
-) -> Vec<TranscriptSegment> {
+/// Merges the worker's per-channel lines into one ordered transcript.
+pub fn merge_channel_lines(lines: Vec<TranscriptLine>) -> Vec<TranscriptLine> {
+    let mut mic = Vec::new();
+    let mut system = Vec::new();
+    for line in lines {
+        if line.speaker == "You" {
+            mic.push(line);
+        } else {
+            system.push(line);
+        }
+    }
+    merge_channels(mic, system, "You")
+}
+
+/// Converts worker lines into the stored transcript segments.
+pub fn to_core_segments(lines: Vec<TranscriptLine>) -> Vec<TranscriptSegment> {
     lines
         .into_iter()
         .map(|line| TranscriptSegment {
@@ -142,7 +179,7 @@ pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transc
         .map(|line| line.end_seconds)
         .fold(0.0, f64::max);
 
-    meeting.transcript = Transcript(to_segments(lines));
+    meeting.transcript = Transcript(to_core_segments(lines));
     meeting.processing_status = biscotti_core::MeetingProcessingStatus::Complete;
     if meeting.summary.is_none() {
         meeting.summary = Some(format!(

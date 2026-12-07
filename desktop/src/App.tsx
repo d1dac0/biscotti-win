@@ -24,6 +24,7 @@ export default function App() {
   );
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [liveLines, setLiveLines] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +101,10 @@ export default function App() {
     );
     void onShellEvent<string>("navigation://route", (route) =>
       setRoute(route as Route),
+    ).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<{ speaker: string; text: string }>(
+      "transcription://line",
+      () => setLiveLines((count) => count + 1),
     ).then((unlisten) => unlisteners.push(unlisten));
     return () => unlisteners.forEach((unlisten) => unlisten());
   }, [toggleRecording]);
@@ -183,6 +188,7 @@ export default function App() {
           route={route}
           onNavigate={setRoute}
           recording={recording}
+          liveLineCount={liveLines}
           now={now}
           upcoming={upcoming}
         />
