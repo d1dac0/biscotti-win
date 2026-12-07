@@ -1226,3 +1226,49 @@
   line-height: 1;
   cursor: pointer;
 }
+.settings-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.settings-model-name {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.settings-model button,
+.settings-row-column > div > button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 6px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.settings-model button:hover:not(:disabled) {
+  background: var(--neutral-chip);
+}
+
+.settings-model button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-model-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.settings-detail-left {
+  margin-left: 0;
+  text-align: left;
+}

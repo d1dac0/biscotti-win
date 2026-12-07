@@ -1,16 +1,29 @@
 import { useEffect, useState } from "react";
-import { inTauri, recordingHotkey, setRecordingHotkey } from "../lib/tauri";
+import { onShellEvent, inTauri, recordingHotkey, setRecordingHotkey } from "../lib/tauri";
+import {
+  checkOllama,
+  downloadModel,
+  listModels,
+  settingsAvailable,
+  type ModelDto,
+  type ModelProgress,
+  type OllamaDto,
+} from "../lib/settings";
 import { BrandMark } from "./BrandMark";
 
 /**
- * Settings for the shell slice. The real panes arrive with the Rust crates
- * (epic #131); the recording shortcut is already live through the Tauri shell.
+ * Settings for the shell. The shortcut is live; the model and summary rows
+ * read the Rust backend, and the browser preview says so instead of pretending.
  */
 export function Settings() {
   const [hotkey, setHotkey] = useState("Ctrl+Alt+R");
   const [draft, setDraft] = useState("Ctrl+Alt+R");
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [models, setModels] = useState<ModelDto[] | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [progress, setProgress] = useState<ModelProgress | null>(null);
+  const [ollama, setOllama] = useState<OllamaDto | null>(null);
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -19,6 +32,20 @@ export function Settings() {
         setDraft(value);
       }
     });
+    if (!settingsAvailable()) return;
+    let unlisten: (() => void) | undefined;
+    void listModels()
+      .then(setModels)
+      .catch((reason) => setError(String(reason)));
+    void checkOllama()
+      .then(setOllama)
+      .catch((reason) => setError(String(reason)));
+    void onShellEvent<ModelProgress>("models://progress", setProgress).then(
+      (stop) => {
+        unlisten = stop;
+      },
+    );
+    return () => unlisten?.();
   }, []);
 
   const save = async () => {
@@ -29,6 +56,31 @@ export function Settings() {
       setHotkey(display);
       setDraft(display);
       setSaved(true);
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const download = async (id: string) => {
+    setDownloading(id);
+    setError(null);
+    try {
+      const row = await downloadModel(id);
+      setModels((rows) =>
+        rows ? rows.map((item) => (item.id === row.id ? row : item)) : [row],
+      );
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setDownloading(null);
+      setProgress(null);
+    }
+  };
+
+  const refreshOllama = async () => {
+    setError(null);
+    try {
+      setOllama(await checkOllama());
     } catch (reason) {
       setError(String(reason));
     }
@@ -82,18 +134,70 @@ export function Settings() {
                   </span>
                 )}
                 {saved ? <span className="settings-ok">Shortcut saved</span> : null}
-                {error ? <span className="settings-error">{error}</span> : null}
               </div>
-              <div className="settings-row">
-                <span className="settings-row-title">Transcription</span>
-                <span className="settings-row-detail">Not wired yet</span>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Transcription models</span>
+                {models === null ? (
+                  <span className="settings-row-detail">
+                    {settingsAvailable()
+                      ? "Loading…"
+                      : "Available in the desktop app"}
+                  </span>
+                ) : (
+                  models.map((model) => (
+                    <div className="settings-model" key={model.id}>
+                      <span className="settings-model-name">
+                        {model.displayName}
+                      </span>
+                      {model.downloaded ? (
+                        <span className="settings-ok">Downloaded</span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={downloading !== null}
+                          onClick={() => void download(model.id)}
+                        >
+                          {downloading === model.id
+                            ? `${Math.round((progress?.fraction ?? 0) * 100)}%`
+                            : "Download"}
+                        </button>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
-              <div className="settings-row">
+              <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Summaries</span>
-                <span className="settings-row-detail">Not wired yet</span>
+                {ollama === null ? (
+                  <span className="settings-row-detail">
+                    {settingsAvailable()
+                      ? "Loading…"
+                      : "Available in the desktop app"}
+                  </span>
+                ) : (
+                  <>
+                    <span className="settings-row-detail settings-detail-left">
+                      {ollama.message}
+                    </span>
+                    {ollama.models.length > 0 ? (
+                      <div className="settings-model-list">
+                        {ollama.models.map((model) => (
+                          <span key={model.name}>{model.display}</span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div>
+                      <button type="button" onClick={() => void refreshOllama()}>
+                        Refresh
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </section>
+
+          {error ? <div className="settings-error">{error}</div> : null}
 
           <div className="brand-footer">
             <BrandMark height={16} />

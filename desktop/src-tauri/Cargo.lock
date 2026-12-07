@@ -287,6 +287,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "biscotti-ai"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
+]
+
+[[package]]
 name = "biscotti-capture"
 version = "0.1.0"
 dependencies = [
@@ -313,6 +323,7 @@ dependencies = [
 name = "biscotti-desktop"
 version = "0.1.0"
 dependencies = [
+ "biscotti-ai",
  "biscotti-capture",
  "biscotti-core",
  "biscotti-transcription",
@@ -4386,6 +4397,8 @@ dependencies = [
  "once_cell",
  "rustls",
  "rustls-pki-types",
+ "serde",
+ "serde_json",
  "url",
  "webpki-roots 0.26.11",
 ]
