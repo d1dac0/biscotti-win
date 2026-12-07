@@ -144,20 +144,25 @@ performance checks and real multi-GB downloads were not run.
 ## Phase 4: Rust + Tauri re-platform — in progress (#131)
 
 **Goal:** replace the WPF/.NET app with a Rust + Tauri desktop app that matches
+the macOS UI 1:1, with no .NET in the shipped product. **Cut over on
+2026-12-07:** the .NET projects, solution and scripts were removed; the Rust
+app in `desktop/` is the product. The UI is still closing the parity gap (see
+#138).
+## old-goal-text: replace the WPF/.NET app that matches
 the macOS UI 1:1, with no .NET in the shipped product. The legacy WPF app stays
 buildable and unchanged until the cutover issue.
 
 Decision: [Rust + Tauri re-platform](docs/specs/rust-tauri-replatform.md).
 
-- [ ] #132 Tauri shell and macOS design system on Home
-- [ ] #133 Rust meeting data layer and encrypted storage
-- [ ] #134 Rust WASAPI dual-channel capture
-- [ ] #135 Rust Whisper transcription and model management
-- [ ] #136 Rust local summarization with Ollama
-- [ ] #137 Rust Windows integration: tray, hotkey, notifications, single instance
-- [ ] #147 Rust calendar providers (ICS, Outlook, Google/Microsoft, iCloud)
-- [ ] #150 Rust classic Outlook calendar source (COM)
-- [ ] #148 Rust MCP server for meeting notes
+- [x] #132 Tauri shell and macOS design system on Home
+- [x] #133 Rust meeting data layer and encrypted storage
+- [x] #134 Rust WASAPI dual-channel capture
+- [x] #135 Rust Whisper transcription and model management
+- [x] #136 Rust local summarization with Ollama
+- [x] #137 Rust Windows integration: tray, hotkey, notifications, single instance
+- [x] #147 Rust calendar providers (ICS, Outlook, Google/Microsoft, iCloud)
+- [x] #150 Rust classic Outlook calendar source (COM)
+- [x] #148 Rust MCP server for meeting notes
 - [ ] #138 Parity cutover and removal of the .NET app
 
 Licence: the Mac app is PolyForm Perimeter 1.0.1; its competition clause covers

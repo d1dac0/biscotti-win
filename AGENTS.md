@@ -1,11 +1,12 @@
 # Working on this repo
 
-Biscotti Win — fully local meeting transcription and summarization (Whisper.net
-+ Ollama, dual-channel WASAPI capture), a Windows x64 WPF app. User audio,
-transcripts, and models never leave the machine; data lives under
+Biscotti Win — fully local meeting transcription and summarization (whisper.cpp
++ Ollama, dual-channel WASAPI capture), a Windows x64 Rust + Tauri app. User
+audio, transcripts, and models never leave the machine; data lives under
 `%LOCALAPPDATA%\BiscottiWin` and is never committed. The plan of record is
-`PLAN.md`, load-bearing decisions live in `docs/specs/`, and work is verified
-with `tools/build.ps1` and `tools/check.ps1`.
+`PLAN.md`, load-bearing decisions live in `docs/specs/` (and
+`desktop/docs/` for the Rust app), and work is verified with the commands in
+Verification below.
 
 Several agent sessions work on the repo at once. Each one takes its own issue,
 works on its own branch in its own git worktree, and lands it on `main` through
@@ -41,8 +42,8 @@ a pull request (see Git). Never work directly on `main`.
    A load-bearing decision is written in `docs/specs/`
    before building on it.
 4. **Write the code** in small, focused commits.
-5. **Verify it before closing:** run `tools/build.ps1` and `tools/check.ps1`,
-   plus any regression check below. Inspect actual output, not just exit codes.
+5. **Verify it before closing:** run the build and tests in Verification below,
+   plus any regression check. Inspect actual output, not just exit codes.
 6. **Commit, push and open a pull request** with `Fixes #N`, one `type:*`, one
    `priority:*`, relevant `area:*` labels (see `.github/labels.json`), then
    merge on green CI.
@@ -87,7 +88,7 @@ git worktree add .worktrees/issue-N -b issue-N-slug
   use it, create nothing. (OpenCode: create the worktree with
   `tools.opencode.worktree_create`, then `tools.opencode.session_move` into it.)
 - `.worktrees/` is git-ignored; its contents can never be staged by accident.
-- Run `tools/build.ps1` + `tools/check.ps1` after creating a worktree to get a
+- Run the crate tests + `npm run build` after creating a worktree to get a
   clean baseline before changing code. A failing baseline is recorded, not
   chased; judge later failures against it.
 - Update by merging `origin/main` into the branch. **No rebase, no force
@@ -112,15 +113,18 @@ git worktree add .worktrees/issue-N -b issue-N-slug
 
 ## Verification
 
-- Build: `tools/build.ps1` (i.e. `dotnet build -c Release BiscottiWin.slnx`).
-- Check: `tools/check.ps1` (restore + build + the full test suite). Keep the
-  suite green; GPU-path tests must stay hardware-free (the CI runner has no
-  NVIDIA GPU), and new behavior rides with test additions in the same PR.
-- A change is not done until the build, the check, and a manual look at the
-  result pass (launch the app for UI-affecting changes).
-- Whenever a human test is needed, run `dotnet run --project Biscotti.Win`
-  from the repository root, then give the user the full path to the generated
-  `Biscotti.Win.exe`. Use the actual path reported by the build; do not guess it.
+- UI build: `cd desktop; npm run build` (type-check + bundle).
+- Shell: `cd desktop/src-tauri; cargo check` and `cargo test`. The first build
+  compiles whisper.cpp, so run it from a Visual Studio Developer shell (MSVC +
+  CMake); use a short `CARGO_TARGET_DIR` and `CMAKE_GENERATOR=Ninja` if the
+  Windows long-path limit bites.
+- Engine crates are standalone: `cd desktop/<core|capture|transcription|ai|calendar|mcp>; cargo test`.
+- Keep every suite green; hardware-dependent tests must stay hardware-free on
+  CI (no audio devices, no GPU, no Ollama), and new behavior rides with test
+  additions in the same PR.
+- A change is not done until the build, the tests, and a manual look at the
+  result pass (launch the app for UI-affecting changes with
+  `cd desktop; npm run tauri dev`).
 
 ## Data and configuration
 
@@ -129,8 +133,9 @@ git worktree add .worktrees/issue-N -b issue-N-slug
   promise; keep it that way.
 - Data lives under `%LOCALAPPDATA%\BiscottiWin`; never commit anything from
   there, and keep local paths out of committed files.
-- Whisper model files and GPU/CPU runtime packages download lazily at runtime —
-  never vendored into git.
+- Whisper model files and the Ollama model download on demand at runtime —
+  never vendored into git. CUDA is an opt-in compile-time feature of the Rust
+  transcription crate, not a downloaded runtime.
 - Hardware context for performance work: the primary test machine has an
   RTX 3080 (16 GB); measured numbers go to
   `docs/transcription-performance-matrix.md`.

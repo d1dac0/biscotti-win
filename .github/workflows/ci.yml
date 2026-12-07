@@ -1,28 +1,47 @@
 name: CI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  pull_request:
 
 jobs:
-  build:
+  rust:
     runs-on: windows-latest
-    timeout-minutes: 30
+    env:
+      # Short target path: whisper.cpp's CMake build hits the Windows
+      # long-path limit under MSBuild with the default layout.
+      CARGO_TARGET_DIR: ${{ runner.temp }}\target
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore BiscottiWin.slnx
-      - name: Build
-        run: dotnet build -c Release --no-restore BiscottiWin.slnx
-      - name: Tests
-        run: dotnet test -c Release --no-build BiscottiWin.slnx
-      - name: Package and smoke-test the per-user release ZIP
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test the crates
         shell: pwsh
         run: |
-          $output = Join-Path $env:RUNNER_TEMP "biscotti-release-$env:GITHUB_RUN_ID"
-          ./tools/package-windows.ps1 -Version "0.0.0-ci.$env:GITHUB_RUN_NUMBER" -OutputDirectory $output
-          ./tools/test-release-package.ps1 -PackagePath (Join-Path $output "BiscottiWin-0.0.0-ci.$env:GITHUB_RUN_NUMBER-win-x64.zip")
+          foreach ($crate in 'core', 'capture', 'transcription', 'ai', 'calendar', 'mcp') {
+            Push-Location "desktop/$crate"
+            try {
+              cargo test --all-targets
+              if ($LASTEXITCODE -ne 0) { throw "Tests failed in $crate" }
+            } finally { Pop-Location }
+          }
+      - name: Test the shell
+        working-directory: desktop/src-tauri
+        run: cargo test
+      - name: Lint the shell
+        working-directory: desktop/src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
