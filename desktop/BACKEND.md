@@ -161,6 +161,7 @@ contract to implement against.
 | `delete_calendar_connection` | `calendar::delete_calendar_connection` | `{ id }` | `CalendarConnectionDto[]` |
 | `upcoming_events` | `calendar::upcoming_events` | - | `{ events: UpcomingEventDto[], warnings[] }` |
 | `read_audio_window` | `playback::read_audio_window` | `{ id, channel?, offsetSeconds?, seconds? }` | `{ pcmBase64, offsetSeconds, totalSeconds, sampleRate }` |
+| `export_meeting_markdown` | `transfer::export_meeting_markdown` | `{ id }` | `string` (Markdown, no audio) |
 
 Notes for the shell:
 
