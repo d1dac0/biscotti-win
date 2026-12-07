@@ -207,12 +207,6 @@ Also registered (issue #138, first slice):
 | `recording_status` | `recording::recording_status` | — | `{ elapsedSeconds, micBytes, systemBytes, micRms, systemRms, silenceWarningActive, silenceWarnings, deviceWarnings[] } \| null` |
 | `transcribe_meeting` | `transcription::transcribe_meeting` | `{ id }` | `{ meetingId, lineCount, durationSeconds }` |
 
-Transcription decrypts `mic.wav`/`sys.wav` window by window (never writing
-plaintext audio), runs them through `LiveWorker` with the Whisper engine, merges
-the channels ("You" + "Speaker N"), and saves the transcript with status
-`complete`. The model comes from settings (`whisper_model_id`, default
-`large-v3-turbo`) and must already be in `%LOCALAPPDATA%\BiscottiWin\Models`.
-
 Recording writes `mic.wav` and `sys.wav` in the meeting folder as authenticated
 encrypted containers (`BISCWAV1`, AES-256-GCM frames, per-meeting key wrapped by
 DPAPI) - see `desktop/docs/audio-encryption.md`. Starting creates the meeting

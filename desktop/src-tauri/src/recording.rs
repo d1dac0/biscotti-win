@@ -11,7 +11,7 @@ use biscotti_capture::engine::WindowsCaptureEngine;
 use biscotti_capture::session::{DualChannelRecorder, RecordingRequest};
 use biscotti_capture::wav_writer::Sink;
 use biscotti_core::models::MeetingProcessingStatus;
-use biscotti_core::{new_channel_id, new_meeting_key, EncryptedAudioWriter, Meeting};
+use biscotti_core::{EncryptedAudioWriter, Meeting, new_channel_id, new_meeting_key};
 use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -31,9 +31,7 @@ struct ActiveRecording {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// A `Sink` over the encrypted container.
