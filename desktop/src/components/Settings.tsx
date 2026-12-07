@@ -9,6 +9,13 @@ import {
   type ModelProgress,
   type OllamaDto,
 } from "../lib/settings";
+import {
+  deleteCalendarConnection,
+  listCalendarConnections,
+  providerLabel,
+  saveCalendarConnection,
+  type CalendarConnectionDto,
+} from "../lib/calendar";
 import { BrandMark } from "./BrandMark";
 
 /**
@@ -24,6 +31,12 @@ export function Settings() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [progress, setProgress] = useState<ModelProgress | null>(null);
   const [ollama, setOllama] = useState<OllamaDto | null>(null);
+  const [calendars, setCalendars] = useState<CalendarConnectionDto[] | null>(null);
+  const [provider, setProvider] = useState("google");
+  const [calendarLabel, setCalendarLabel] = useState("");
+  const [feedUrl, setFeedUrl] = useState("");
+  const [appleAccount, setAppleAccount] = useState("");
+  const [applePassword, setApplePassword] = useState("");
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -39,6 +52,9 @@ export function Settings() {
       .catch((reason) => setError(String(reason)));
     void checkOllama()
       .then(setOllama)
+      .catch((reason) => setError(String(reason)));
+    void listCalendarConnections()
+      .then(setCalendars)
       .catch((reason) => setError(String(reason)));
     void onShellEvent<ModelProgress>("models://progress", setProgress).then(
       (stop) => {
@@ -74,6 +90,35 @@ export function Settings() {
     } finally {
       setDownloading(null);
       setProgress(null);
+    }
+  };
+
+  const addCalendar = async () => {
+    setError(null);
+    try {
+      const next = await saveCalendarConnection({
+        provider,
+        label: calendarLabel,
+        feedUrl: provider === "icloud" ? null : feedUrl,
+        appleAccount: provider === "icloud" ? appleAccount : null,
+        applePassword: provider === "icloud" ? applePassword : null,
+      });
+      setCalendars(next);
+      setCalendarLabel("");
+      setFeedUrl("");
+      setAppleAccount("");
+      setApplePassword("");
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const removeCalendar = async (id: string) => {
+    setError(null);
+    try {
+      setCalendars(await deleteCalendarConnection(id));
+    } catch (reason) {
+      setError(String(reason));
     }
   };
 
@@ -164,6 +209,78 @@ export function Settings() {
                       )}
                     </div>
                   ))
+                )}
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Calendars</span>
+                {calendars === null ? (
+                  <span className="settings-row-detail">
+                    {settingsAvailable()
+                      ? "Loading…"
+                      : "Available in the desktop app"}
+                  </span>
+                ) : (
+                  <>
+                    {calendars.map((connection) => (
+                      <div className="settings-model" key={connection.id}>
+                        <span className="settings-model-name">
+                          {providerLabel(connection.provider)} · {connection.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void removeCalendar(connection.id)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                    <div className="settings-calendar-form">
+                      <select
+                        value={provider}
+                        aria-label="Calendar provider"
+                        onChange={(event) => setProvider(event.target.value)}
+                      >
+                        <option value="google">Google Calendar</option>
+                        <option value="microsoft">Outlook / Microsoft 365</option>
+                        <option value="icloud">Apple iCloud</option>
+                      </select>
+                      <input
+                        value={calendarLabel}
+                        placeholder="Name"
+                        aria-label="Calendar name"
+                        onChange={(event) => setCalendarLabel(event.target.value)}
+                      />
+                      {provider === "icloud" ? (
+                        <>
+                          <input
+                            value={appleAccount}
+                            placeholder="Apple account"
+                            aria-label="Apple account"
+                            onChange={(event) => setAppleAccount(event.target.value)}
+                          />
+                          <input
+                            value={applePassword}
+                            type="password"
+                            placeholder="App-specific password"
+                            aria-label="App-specific password"
+                            onChange={(event) => setApplePassword(event.target.value)}
+                          />
+                        </>
+                      ) : (
+                        <input
+                          className="settings-wide-input"
+                          value={feedUrl}
+                          placeholder="Subscription (.ics) link"
+                          aria-label="Subscription link"
+                          spellCheck={false}
+                          onChange={(event) => setFeedUrl(event.target.value)}
+                        />
+                      )}
+                      <button type="button" onClick={() => void addCalendar()}>
+                        Add
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
               <div className="settings-row settings-row-column">

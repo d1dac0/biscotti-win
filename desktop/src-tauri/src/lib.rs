@@ -3,6 +3,7 @@
 //! and notifications live in [`integration`]; the meeting store commands live
 //! in [`commands`].
 
+mod calendar;
 mod commands;
 mod integration;
 mod recording;
@@ -39,12 +40,17 @@ pub fn run() {
             settings::list_models,
             settings::download_model,
             settings::check_ollama,
+            calendar::list_calendar_connections,
+            calendar::save_calendar_connection,
+            calendar::delete_calendar_connection,
+            calendar::upcoming_events,
         ])
         .setup(|app| {
             integration::setup(app)?;
             commands::setup(app)?;
             recording::setup(app)?;
             transcription::setup(app)?;
+            calendar::setup(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {
