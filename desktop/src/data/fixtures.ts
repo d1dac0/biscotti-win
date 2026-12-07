@@ -29,6 +29,8 @@ export type Meeting = {
   duration: number;
   participants: Person[];
   participantCount: number;
+  /** Organizing labels, when the meeting was stored with tags. */
+  tags?: string[];
 };
 
 const now = Date.now();

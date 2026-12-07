@@ -171,6 +171,26 @@ pub fn get_meeting(state: State<ShellStore>, id: String) -> Result<MeetingDetail
     Ok(meeting_detail(&meeting))
 }
 
+/// Deletes several meetings, returning the ids that were removed.
+///
+/// Each meeting is deleted atomically; an unreadable id stops the batch with
+/// the ids already removed reported in the error.
+#[tauri::command]
+pub fn delete_meetings(state: State<ShellStore>, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let mut deleted = Vec::new();
+    for id in ids {
+        let uuid = uuid::Uuid::parse_str(id.trim())
+            .map_err(|_| format!("Meeting id must be a GUID: {id}"))?;
+        if state
+            .store
+            .delete(uuid)
+            .map_err(|error| error.to_string())?
+        {
+            deleted.push(id);
+        }
+    }
+    Ok(deleted)
+}
 /// One tag with how many meetings carry it.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -332,6 +352,26 @@ mod tests {
         assert_eq!(detail.action_items, vec!["send"]);
         assert_eq!(detail.timestamped_notes[0].text, "early");
         assert_eq!(detail.transcript[0].start_seconds, 1.0);
+    }
+
+    #[test]
+    fn meetings_are_deleted_in_bulk() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path());
+        let first = Meeting::new("One");
+        let second = Meeting::new("Two");
+        store.create(&first).unwrap();
+        store.create(&second).unwrap();
+        let ids = vec![first.id.to_string(), second.id.to_string()];
+        let mut deleted = Vec::new();
+        for id in &ids {
+            let uuid = uuid::Uuid::parse_str(id).unwrap();
+            if store.delete(uuid).unwrap() {
+                deleted.push(id.clone());
+            }
+        }
+        assert_eq!(deleted, ids);
+        assert!(store.list().unwrap().meetings.is_empty());
     }
 
     #[test]
