@@ -11,8 +11,8 @@ use biscotti_capture::engine::WindowsCaptureEngine;
 use biscotti_capture::session::{DualChannelRecorder, RecordingRequest};
 use biscotti_capture::wav_writer::Sink;
 use biscotti_core::models::MeetingProcessingStatus;
-use biscotti_core::{EncryptedAudioWriter, Meeting, Store, new_channel_id, new_meeting_key};
-use chrono::{DateTime, Utc};
+use biscotti_core::{EncryptedAudioWriter, Meeting, new_channel_id, new_meeting_key};
+use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
@@ -28,7 +28,6 @@ pub struct RecorderState {
 struct ActiveRecording {
     recorder: DualChannelRecorder,
     meeting_id: Uuid,
-    started: DateTime<Utc>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -131,15 +130,13 @@ pub fn start_recording(
         format!("Could not start recording: {error}")
     })?;
 
-    let started = meeting.started_utc;
     *guard = Some(ActiveRecording {
         recorder: recorder_handle,
         meeting_id: meeting.id,
-        started,
     });
     Ok(RecordingStarted {
         meeting_id: meeting.id.to_string(),
-        started_utc: started.to_rfc3339(),
+        started_utc: meeting.started_utc.to_rfc3339(),
     })
 }
 
@@ -193,7 +190,6 @@ pub fn stop_recording(
         .save(&meeting)
         .map_err(|error| error.to_string())?;
 
-    let _ = active.started;
     Ok(RecordingStopped {
         meeting_id: active.meeting_id.to_string(),
         elapsed_seconds: summary.elapsed.as_secs_f64(),
@@ -207,11 +203,6 @@ pub fn stop_recording(
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(RecorderState::default());
     Ok(())
-}
-
-/// Convenience for tests and callers holding a raw store.
-pub fn meeting_dir(store: &Store, id: Uuid) -> std::path::PathBuf {
-    store.meeting_dir(id)
 }
 
 #[cfg(test)]
