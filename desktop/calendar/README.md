@@ -51,7 +51,11 @@ for connection in store.load()? {
   restricted to iCloud hosts.
 - **Composite**: reads several sources; one failure becomes a warning.
 
-Classic Outlook (COM) is tracked in its own issue.
+- **Classic Outlook** (`OutlookSource`): read-only late-bound COM over every
+  profile store's calendar folders on a dedicated STA thread, bounded in
+  depth/items/attendees and with a 20 s timeout. Outlook is never asked to
+  quit. Verified live against a real profile (4 calendars, 52 events) with
+  `BISCOTTI_LIVE_OUTLOOK=1 cargo test --lib the_live_outlook_profile_is_read`.
 
 ## Tests
 

@@ -31,6 +31,7 @@ pub mod connections;
 pub mod error;
 pub mod ics;
 pub mod model;
+pub mod outlook;
 pub mod providers;
 pub mod service;
 
@@ -39,6 +40,7 @@ pub use model::{
     CalendarInfo, CalendarMeeting, CalendarQuery, CalendarSchedule, ConferencePlatform,
     conference_link, conference_platform,
 };
+pub use outlook::{OutlookSource, ole_date_to_utc};
 pub use providers::{
     CalendarConnection, CalendarProvider, CalendarSource, CompositeSource, FeedSource,
     ICloudSource, IcsFileSource,

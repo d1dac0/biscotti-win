@@ -50,8 +50,9 @@ The calendar subsystem moves to `desktop/calendar` (`biscotti-calendar`):
 
 Implemented: models and queries, conference detection, ICS reader, local file
 source, Google/Microsoft feed source, iCloud CalDAV source, composite source,
-protected connection store, and the revision-gated service.
+protected connection store, the revision-gated service, and classic Outlook via
+read-only COM on a background STA thread (verified live against a real profile).
 
-Deferred: classic Outlook (own issue), event-association persistence inside
-`biscotti-core`'s meeting record, the Tauri command surface and Settings UI for
-connecting providers, and tray/notification calendar offers.
+Deferred: event-association persistence inside `biscotti-core`'s meeting
+record, the Tauri command surface and Settings UI for connecting providers, and
+tray/notification calendar offers - all part of the cutover (#138).
