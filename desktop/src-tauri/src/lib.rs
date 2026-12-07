@@ -6,6 +6,7 @@
 mod calendar;
 mod commands;
 mod integration;
+mod playback;
 mod recording;
 mod settings;
 mod summaries;
@@ -44,6 +45,7 @@ pub fn run() {
             calendar::save_calendar_connection,
             calendar::delete_calendar_connection,
             calendar::upcoming_events,
+            playback::read_audio_window,
         ])
         .setup(|app| {
             integration::setup(app)?;
