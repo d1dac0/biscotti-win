@@ -1,0 +1,83 @@
+# Backend: the Rust crate and the Tauri command surface
+
+The Tauri app in `desktop/` is a thin shell over Rust crates in `desktop/core/`.
+This file lists the public API those crates expose and the commands the shell
+will register. It is written per slice; this section covers the meeting data
+layer (`biscotti-core`, issue #133).
+
+## Crates
+
+| Crate | Folder | Purpose |
+| --- | --- | --- |
+| `biscotti-core` | `desktop/core/` | Models, encrypted meeting store, tags, history search |
+
+Each crate is standalone (no root workspace) so it can be built and tested on
+its own: `cd desktop/core && cargo test`.
+
+## `biscotti-core`
+
+The full API is documented in `desktop/core/README.md`; the load-bearing choices
+are in `desktop/docs/storage.md`. In short:
+
+- `Store` is the facade: `open`, `open_default`, `create`, `create_new`, `save`,
+  `load`, `list`, `delete`, `add_tag`, `remove_tag`, `tags`, `rename_tag`,
+  `delete_tag`, `search`, `load_settings`, `save_settings`.
+- `Store::list()` returns `MeetingList { meetings, problems }`. `problems` are
+  meeting folders that could not be read; they are never modified or deleted.
+- `Store::search(query)` returns `Vec<SearchHit>` with a labelled snippet, a
+  `SearchField`, a rank and the meeting id. No index is written.
+- `crypto` exposes the protected envelope helpers; the Tauri layer should not
+  need them directly except for diagnostics.
+- `Error` has a `Display` message written for users ("this data could not be
+  decrypted: it belongs to a different Windows user or machine…").
+
+Serialization: `Meeting` and the other persisted models use the on-disk
+PascalCase shape. `SearchHit` and `TagSummary` are camelCase. The shell maps
+persisted models to camelCase DTOs before sending them to the frontend.
+
+## Planned Tauri commands
+
+These are the commands the data layer enables. They are not registered yet; the
+shell slice adds them in `desktop/src-tauri/`. Names and payloads are the
+contract to implement against.
+
+| Command | Rust call | Request | Response |
+| --- | --- | --- | --- |
+| `list_meetings` | `store.list()` | — | `{ meetings: MeetingDto[], problems: LoadProblem[] }` |
+| `get_meeting` | `store.load(id)` | `{ id }` | `MeetingDto` |
+| `create_meeting` | `store.create_new(title)` | `{ title }` | `MeetingDto` |
+| `save_meeting` | `store.save(&meeting)` | `{ meeting }` | `MeetingDto` |
+| `delete_meeting` | `store.delete(id)` | `{ id }` | `{ deleted: bool }` |
+| `add_meeting_tag` | `store.add_tag(id, tag)` | `{ id, tag }` | `{ changed: bool }` |
+| `remove_meeting_tag` | `store.remove_tag(id, tag)` | `{ id, tag }` | `{ changed: bool }` |
+| `list_tags` | `store.tags()` | — | `TagSummary[]` |
+| `rename_tag` | `store.rename_tag(from, to)` | `{ from, to }` | `{ changed: string[] }` |
+| `delete_tag` | `store.delete_tag(tag)` | `{ tag }` | `{ changed: string[] }` |
+| `search_meetings` | `store.search(query)` | `{ query }` | `SearchHit[]` |
+| `get_settings` | `store.load_settings()` | — | `SettingsDto` |
+| `save_settings` | `store.save_settings(&settings)` | `{ settings }` | `SettingsDto` |
+
+Notes for the shell:
+
+- Register the commands with `tauri::State<Store>`; `Store` is `Clone` and cheap
+  (a path), so a single instance built at startup is enough.
+- Commands are blocking file I/O. Use `async` commands that run the work on a
+  blocking task, or keep them synchronous and accept the short stall; a meeting
+  record is a few kilobytes.
+- Map `Error` to `{ code, message }` with `code` from the variant
+  (`notFound`, `alreadyExists`, `decrypt`, `badEnvelope`, `io`, `invalidInput`,
+  …) and `message` from `Display`. Do not leak plaintext into logs.
+- `list_meetings` must pass `problems` through to the UI. A corrupt record is a
+  visible, non-destructive warning, not a silent omission.
+- `get_settings`/`save_settings` are plaintext, as before; they never contain
+  transcripts.
+
+## Boundaries
+
+- No network access anywhere in `biscotti-core`; the audio, transcription,
+  summarization and calendar slices keep their own crates.
+- The data folder is `%LOCALAPPDATA%\BiscottiWin`; do not add paths to the
+  frontend or commit anything from there.
+- Audio encryption and playback are not part of this slice; `delete_meeting`
+  removes the whole folder, including audio, because that is what the user asked
+  for when deleting a meeting.

@@ -141,6 +141,26 @@ expanded Windows flow test (114 total, none skipped). The native synthetic
 setup/settings walkthrough passed. Additional independent review, extended
 performance checks and real multi-GB downloads were not run.
 
+## Phase 4: Rust + Tauri re-platform — in progress (#131)
+
+**Goal:** replace the WPF/.NET app with a Rust + Tauri desktop app that matches
+the macOS UI 1:1, with no .NET in the shipped product. The legacy WPF app stays
+buildable and unchanged until the cutover issue.
+
+Decision: [Rust + Tauri re-platform](docs/specs/rust-tauri-replatform.md).
+
+- [ ] #132 Tauri shell and macOS design system on Home
+- [ ] #133 Rust meeting data layer and encrypted storage
+- [ ] #134 Rust WASAPI dual-channel capture
+- [ ] #135 Rust Whisper transcription and model management
+- [ ] #136 Rust local summarization with Ollama
+- [ ] #137 Rust Windows integration: tray, hotkey, calendar, MCP
+- [ ] #138 Parity cutover and removal of the .NET app
+
+Licence: the Mac app is PolyForm Perimeter 1.0.1; its competition clause covers
+ports. Distribution of this port needs the author's permission — see the
+decision for scope.
+
 ## On-request audits
 
 Standing `type:audit` issues wait in the tracker for the human's explicit
