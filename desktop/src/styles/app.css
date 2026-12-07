@@ -1620,3 +1620,61 @@ button.transcript-time:disabled {
   outline: 2px solid var(--sage);
   outline-offset: -1px;
 }
+/* Meetings list actions */
+.meetings-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 0.5px solid var(--hairline);
+}
+
+.meetings-actions select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 6px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.meetings-delete {
+  height: 24px;
+  padding: 0 9px;
+  border: 0.5px solid var(--recording-outline, var(--control-stroke));
+  border-radius: 6px;
+  background: var(--elevated-fill);
+  color: var(--signal-red-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.meetings-delete:hover {
+  background: var(--recording-hover-fill);
+}
+
+.meeting-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 8px;
+  border-radius: 4px;
+}
+
+.meeting-row-wrap .meeting-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.meeting-row-wrap.selected {
+  background: var(--accent-wash-strong);
+}
+
+.meeting-check {
+  margin: 0;
+  accent-color: var(--sage);
+}

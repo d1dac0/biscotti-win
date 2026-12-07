@@ -9,7 +9,7 @@ import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
 import { loadUpcomingEvents, toUpcomingEvent } from "./lib/calendar";
-import { loadMeetings } from "./lib/meetings";
+import { deleteMeetings, loadMeetings } from "./lib/meetings";
 import { startRecording, stopRecording } from "./lib/recording";
 import type { Route } from "./lib/routes";
 import { onShellEvent, setRecordingState } from "./lib/tauri";
@@ -220,6 +220,13 @@ export default function App() {
               selectedId={selectedMeetingId}
               now={now}
               onSelect={setSelectedMeetingId}
+              onDelete={async (ids) => {
+                await deleteMeetings(ids);
+                setMeetings(await loadMeetings(allMeetings));
+                setSelectedMeetingId((current) =>
+                  current && ids.includes(current) ? null : current,
+                );
+              }}
             />
           ) : null}
 

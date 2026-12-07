@@ -24,6 +24,7 @@ export function toMeeting(row: MeetingRowDto): Meeting {
     duration: row.durationSeconds,
     participants: row.participants,
     participantCount: row.participantCount,
+    tags: row.tags,
   };
 }
 
@@ -184,4 +185,9 @@ export async function askMeeting(
   question: string,
 ): Promise<AnswerDto> {
   return invokeCommand<AnswerDto>("ask_meeting", { id, question });
+}
+/** Deletes meetings by id; resolves to the ids that were removed. */
+export async function deleteMeetings(ids: string[]): Promise<string[]> {
+  if (!inTauri()) return [];
+  return invokeCommand<string[]>("delete_meetings", { ids });
 }
