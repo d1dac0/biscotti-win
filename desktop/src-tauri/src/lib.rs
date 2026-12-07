@@ -5,6 +5,7 @@
 
 mod calendar;
 mod commands;
+mod csv;
 mod integration;
 mod playback;
 mod recording;
@@ -51,6 +52,9 @@ pub fn run() {
             calendar::upcoming_events,
             playback::read_audio_window,
             transfer::export_meeting_markdown,
+            csv::export_meetings_csv,
+            csv::preview_meetings_csv,
+            csv::import_meetings_csv,
         ])
         .setup(|app| {
             integration::setup(app)?;

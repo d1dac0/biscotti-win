@@ -16,6 +16,12 @@ import {
   saveCalendarConnection,
   type CalendarConnectionDto,
 } from "../lib/calendar";
+import {
+  exportMeetingsCsv,
+  importMeetingsCsv,
+  previewMeetingsCsv,
+  type ImportPreviewDto,
+} from "../lib/meetings";
 import { BrandMark } from "./BrandMark";
 
 /**
@@ -37,6 +43,9 @@ export function Settings() {
   const [feedUrl, setFeedUrl] = useState("");
   const [appleAccount, setAppleAccount] = useState("");
   const [applePassword, setApplePassword] = useState("");
+  const [importCsv, setImportCsv] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportPreviewDto | null>(null);
+  const [imported, setImported] = useState<number | null>(null);
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -117,6 +126,42 @@ export function Settings() {
     setError(null);
     try {
       setCalendars(await deleteCalendarConnection(id));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const exportCsv = async () => {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(await exportMeetingsCsv());
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const chooseCsv = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setPreview(null);
+    setImported(null);
+    try {
+      const text = await file.text();
+      setImportCsv(text);
+      setPreview(await previewMeetingsCsv(text));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const runImport = async () => {
+    if (!importCsv) return;
+    setError(null);
+    try {
+      const result = await importMeetingsCsv(importCsv);
+      setImported(result.imported);
+      setPreview(null);
+      setImportCsv(null);
     } catch (reason) {
       setError(String(reason));
     }
@@ -282,6 +327,54 @@ export function Settings() {
                     </div>
                   </>
                 )}
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Meeting transfer</span>
+                <div className="settings-model">
+                  <span className="settings-model-name">CSV v1 (all meetings)</span>
+                  <button type="button" onClick={() => void exportCsv()}>
+                    Copy CSV
+                  </button>
+                </div>
+                <div className="settings-model">
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    aria-label="Import CSV"
+                    onChange={(event) =>
+                      void chooseCsv(event.target.files?.[0])
+                    }
+                  />
+                </div>
+                {preview ? (
+                  <>
+                    <span className="settings-row-detail settings-detail-left">
+                      {preview.ready} ready · {preview.duplicates} duplicates
+                      {preview.invalidRows.length > 0
+                        ? ` · ${preview.invalidRows.length} invalid`
+                        : ""}
+                    </span>
+                    {preview.invalidRows.slice(0, 3).map((row) => (
+                      <span className="settings-error" key={row}>
+                        {row}
+                      </span>
+                    ))}
+                    <div>
+                      <button
+                        type="button"
+                        disabled={preview.ready === 0}
+                        onClick={() => void runImport()}
+                      >
+                        Import {preview.ready}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+                {imported !== null ? (
+                  <span className="settings-ok">
+                    Imported {imported} meetings
+                  </span>
+                ) : null}
               </div>
               <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Summaries</span>

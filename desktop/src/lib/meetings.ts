@@ -147,3 +147,32 @@ export async function listTags(): Promise<TagSummaryDto[]> {
 export async function exportMeetingMarkdown(id: string): Promise<string> {
   return invokeCommand<string>("export_meeting_markdown", { id });
 }
+export type ImportRowDto = { id: string; title: string; startedUtc: string };
+
+export type ImportPreviewDto = {
+  ready: number;
+  duplicates: number;
+  invalidRows: string[];
+  meetings: ImportRowDto[];
+};
+
+export type ImportResultDto = { imported: number; duplicates: number };
+
+/** Every saved meeting as CSV v1. */
+export async function exportMeetingsCsv(): Promise<string> {
+  return invokeCommand<string>("export_meetings_csv");
+}
+
+/** What importing this CSV would do; nothing is written. */
+export async function previewMeetingsCsv(
+  csv: string,
+): Promise<ImportPreviewDto> {
+  return invokeCommand<ImportPreviewDto>("preview_meetings_csv", { csv });
+}
+
+/** Imports the valid, non-duplicate meetings from a CSV. */
+export async function importMeetingsCsv(
+  csv: string,
+): Promise<ImportResultDto> {
+  return invokeCommand<ImportResultDto>("import_meetings_csv", { csv });
+}
