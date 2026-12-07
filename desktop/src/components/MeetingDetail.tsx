@@ -4,6 +4,7 @@ import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
 import {
   addMeetingTag,
+  exportMeetingMarkdown,
   loadMeetingDetail,
   removeMeetingTag,
   summarizeMeeting,
@@ -74,6 +75,7 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [tagDraft, setTagDraft] = useState("");
+  const [copied, setCopied] = useState(false);
   const playerRef = useRef<MeetingAudioPlayer | null>(null);
   if (playerRef.current === null) playerRef.current = new MeetingAudioPlayer();
 
@@ -115,6 +117,19 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
     if (!tag) return;
     setTagDraft("");
     void changeTags(() => addMeetingTag(meeting.id, tag));
+  };
+
+  // Exports as Markdown and puts it on the clipboard.
+  const copyMarkdown = async () => {
+    setTranscribeError(null);
+    try {
+      const markdown = await exportMeetingMarkdown(meeting.id);
+      await navigator.clipboard.writeText(markdown);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2_000);
+    } catch (error) {
+      setTranscribeError(String(error));
+    }
   };
 
   const togglePlayback = () => {
@@ -228,6 +243,15 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                 onClick={() => void runSummarization()}
               >
                 {summarizing ? "Summarizing…" : "Summarize"}
+              </button>
+            ) : null}
+            {detail ? (
+              <button
+                type="button"
+                className="detail-action"
+                onClick={() => void copyMarkdown()}
+              >
+                {copied ? "Copied" : "Export"}
               </button>
             ) : null}
           </div>

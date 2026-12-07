@@ -143,3 +143,7 @@ export type TagSummaryDto = { name: string; count: number };
 export async function listTags(): Promise<TagSummaryDto[]> {
   return invokeCommand<TagSummaryDto[]>("list_tags");
 }
+/** The Markdown text of one saved meeting. */
+export async function exportMeetingMarkdown(id: string): Promise<string> {
+  return invokeCommand<string>("export_meeting_markdown", { id });
+}

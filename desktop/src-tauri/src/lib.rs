@@ -11,6 +11,7 @@ mod recording;
 mod settings;
 mod summaries;
 mod transcription;
+mod transfer;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -49,6 +50,7 @@ pub fn run() {
             calendar::delete_calendar_connection,
             calendar::upcoming_events,
             playback::read_audio_window,
+            transfer::export_meeting_markdown,
         ])
         .setup(|app| {
             integration::setup(app)?;
