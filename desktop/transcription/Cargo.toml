@@ -1,0 +1,27 @@
+[package]
+name = "biscotti-transcription"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Local Whisper transcription, model management and live windowed transcription for Biscotti"
+license = "MIT"
+publish = false
+
+[features]
+# The engine trait, model store, WAV handling and live worker; no native build.
+default = ["download"]
+# HTTP model downloads from Hugging Face.
+download = ["dep:ureq"]
+# Real whisper.cpp inference (builds whisper.cpp; needs a C++ toolchain and CMake).
+whisper = ["dep:whisper-rs"]
+# CUDA inference instead of CPU (needs the CUDA toolkit; falls back is the caller's job).
+cuda = ["whisper", "whisper-rs/cuda"]
+
+[dependencies]
+thiserror = "2"
+fs2 = "0.4"
+ureq = { version = "2", optional = true }
+whisper-rs = { version = "0.16", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
