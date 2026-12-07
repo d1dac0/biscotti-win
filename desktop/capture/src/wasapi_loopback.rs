@@ -2,8 +2,8 @@
 //!
 //! Loopback opens the *render* endpoint and receives everything Windows mixes
 //! for it. Per-app loopback (`ActivateAudioInterfaceAsync` with a process tree)
-//! and acoustic echo cancellation are deliberately out of scope for this slice;
-//! see `desktop/docs/capture.md`.
+//! and acoustic echo cancellation are ported in follow-up slices; see
+//! `docs/specs/rust-capture-parity-options.md`.
 
 use crate::devices::CaptureKind;
 use crate::engine::ChannelRequest;

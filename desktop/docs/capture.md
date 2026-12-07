@@ -42,7 +42,13 @@ be tested with `FakeEngine` and no audio hardware.
 Implemented: device enumeration and default resolution, mic + loopback streams,
 anti-alias resampling, ring buffers, gap/start-offset tracking, RMS and 30 s
 silence warnings, device-change warnings, WAV sink, dual-channel recorder with
-start/stop/status, and a manual probe example.
+start/stop/status, a first-run access probe (`access::probe`), and a manual
+probe example.
 
-Deferred: per-app loopback, microphone echo cancellation, an encrypting sink,
-and the Tauri command surface that will expose the recorder to the UI.
+The access probe opens both default channels briefly. A denied Windows
+microphone permission surfaces there as an open error (`E_ACCESSDENIED`), not
+as a missing device.
+
+Deferred: per-app loopback and microphone echo cancellation. Both are decided
+for porting in
+[rust capture parity options](../../docs/specs/rust-capture-parity-options.md).

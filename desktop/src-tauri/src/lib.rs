@@ -3,6 +3,7 @@
 //! and notifications live in [`integration`]; the meeting store commands live
 //! in [`commands`].
 
+mod access;
 mod calendar;
 mod commands;
 mod csv;
@@ -30,6 +31,8 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            access::check_capture_access,
+            access::open_capture_settings,
             integration::recording_hotkey,
             integration::set_recording_hotkey,
             integration::set_recording_state,
