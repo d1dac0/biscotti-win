@@ -46,10 +46,11 @@ pub struct CaptureAccessDto {
 
 impl From<CaptureAccess> for CaptureAccessDto {
     fn from(access: CaptureAccess) -> Self {
+        let all_ready = access.all_ready();
         Self {
             microphone: access.microphone.into(),
             system_audio: access.system_audio.into(),
-            all_ready: access.all_ready(),
+            all_ready,
         }
     }
 }
