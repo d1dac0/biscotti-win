@@ -198,8 +198,9 @@ export function Onboarding({ onDone }: OnboardingProps) {
                 ) : null}
                 {access && !access.allReady ? (
                   <span className="onboarding-hint">
-                    You can keep going, but a meeting recorded without these
-                    will be missing audio.
+                    Blocked? Allow access in Settings, then come back - the
+                    check re-runs. You can also continue; recordings will just
+                    miss that channel.
                   </span>
                 ) : null}
               </>
