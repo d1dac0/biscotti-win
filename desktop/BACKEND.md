@@ -194,6 +194,18 @@ The shell emits these events to the UI:
 The hotkey is persisted in `biscotti-core` settings (`recording_hotkey`) and
 the tray label follows the same recording state as the toolbar.
 
+Also registered (issue #138, first slice):
+
+| Command | Rust call | Request | Response |
+| --- | --- | --- | --- |
+| `list_meetings` | `commands::list_meetings` | — | `MeetingRow[]` (`{ id, title, startedUtc, endedUtc, durationSeconds, participants[], participantCount, summary, tags[], transcriptLineCount }`) |
+| `get_settings` | `commands::get_settings` | — | `AppSettings` |
+| `save_settings` | `commands::save_settings` | `{ settings }` | `AppSettings` |
+
+The shell opens `biscotti-core`'s default store at startup and manages it as
+`ShellStore` state. The frontend uses `list_meetings` when running under Tauri
+and keeps fixtures in the plain browser preview.
+
 ## Boundaries
 
 - No network access anywhere in `biscotti-core`; the audio, transcription,

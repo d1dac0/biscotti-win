@@ -1,8 +1,9 @@
 //! Biscotti desktop shell. The window is undecorated: the React titlebar draws
 //! the macOS traffic lights and owns the drag region. The tray, global hotkey
-//! and notifications live in [`integration`]; business logic arrives with the
-//! Rust crates (epic #131).
+//! and notifications live in [`integration`]; the meeting store commands live
+//! in [`commands`].
 
+mod commands;
 mod integration;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -22,8 +23,15 @@ pub fn run() {
             integration::recording_hotkey,
             integration::set_recording_hotkey,
             integration::set_recording_state,
+            commands::list_meetings,
+            commands::get_settings,
+            commands::save_settings,
         ])
-        .setup(integration::setup)
+        .setup(|app| {
+            integration::setup(app)?;
+            commands::setup(app)?;
+            Ok(())
+        })
         .on_window_event(|window, event| {
             // Closing the window hides it to the tray; Quit is explicit.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
