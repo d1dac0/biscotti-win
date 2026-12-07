@@ -154,7 +154,7 @@ contract to implement against.
 | `start_live_transcription` | `LiveWorker::new` + a polling thread over `biscotti-core` audio | `{ meetingId }` | `{ started: true }` |
 | `stop_live_transcription` | `begin_completing()` + drain | `{ meetingId }` | `{ lines, warnings }` |
 | `check_ollama` | `OllamaClient::check_readiness()` | `{ model? }` | `{ serverAvailable, models, error, message }` |
-| `summarize_meeting` | `Summarizer::summarize` | `{ meetingId, model, preferences, attendees?, calendar? }` | `SummaryDto` + progress events |
+| `summarize_meeting` | `summaries::summarize_meeting` | `{ id }` | `{ meetingId, title, actionItemCount, participantMatches[] }` |
 | `ask_meeting` | `build_custom_prompt` + `OllamaClient::generate` | `{ meetingId, question }` | `{ answer }` |
 
 Notes for the shell:

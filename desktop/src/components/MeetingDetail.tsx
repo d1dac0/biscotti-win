@@ -4,6 +4,7 @@ import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
 import {
   loadMeetingDetail,
+  summarizeMeeting,
   transcribeMeeting,
   type MeetingDetailDto,
   type NoteDto,
@@ -50,6 +51,7 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [detail, setDetail] = useState<MeetingDetailDto | null>(null);
   const [tab, setTab] = useState<Tab>("transcript");
   const [transcribing, setTranscribing] = useState(false);
+  const [summarizing, setSummarizing] = useState(false);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -78,6 +80,22 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       setTranscribeError(String(error));
     } finally {
       setTranscribing(false);
+    }
+  };
+
+  const canSummarize =
+    detail !== null && detail.transcript.length > 0 && inTauri();
+
+  const runSummarization = async () => {
+    setSummarizing(true);
+    setTranscribeError(null);
+    try {
+      await summarizeMeeting(meeting.id);
+      setDetail(await loadMeetingDetail(meeting.id));
+    } catch (error) {
+      setTranscribeError(String(error));
+    } finally {
+      setSummarizing(false);
     }
   };
 
@@ -127,6 +145,16 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                 onClick={() => void runTranscription()}
               >
                 {transcribing ? "Transcribing…" : "Transcribe now"}
+              </button>
+            ) : null}
+            {canSummarize ? (
+              <button
+                type="button"
+                className="detail-action"
+                disabled={summarizing}
+                onClick={() => void runSummarization()}
+              >
+                {summarizing ? "Summarizing…" : "Summarize"}
               </button>
             ) : null}
           </div>

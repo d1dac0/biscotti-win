@@ -109,3 +109,15 @@ export async function transcribeMeeting(
 ): Promise<TranscribedDto> {
   return invokeCommand<TranscribedDto>("transcribe_meeting", { id });
 }
+/** What a finished summary reports. */
+export type SummarizedDto = {
+  meetingId: string;
+  title: string | null;
+  actionItemCount: number;
+  participantMatches: string[];
+};
+
+/** Summarizes a saved meeting with the local Ollama model. */
+export async function summarizeMeeting(id: string): Promise<SummarizedDto> {
+  return invokeCommand<SummarizedDto>("summarize_meeting", { id });
+}

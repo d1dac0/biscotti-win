@@ -6,6 +6,7 @@
 mod commands;
 mod integration;
 mod recording;
+mod summaries;
 mod transcription;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,6 +34,7 @@ pub fn run() {
             recording::stop_recording,
             recording::recording_status,
             transcription::transcribe_meeting,
+            summaries::summarize_meeting,
         ])
         .setup(|app| {
             integration::setup(app)?;
