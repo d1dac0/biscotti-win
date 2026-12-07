@@ -12,6 +12,7 @@ layer (`biscotti-core`, issue #133).
 | `biscotti-core` | `desktop/core/` | Models, encrypted meeting store, tags, history search |
 | `biscotti-transcription` | `desktop/transcription/` | Whisper models and downloads, WAV handling, live windowed transcription |
 | `biscotti-ai` | `desktop/ai/` | Local Ollama client, summary prompts and parsing, speaker-match evidence |
+| `biscotti-calendar` | `desktop/calendar/` | Calendar providers, iCalendar parsing, protected connections, upcoming queries |
 
 Each crate is standalone (no root workspace) so it can be built and tested on
 its own: `cd desktop/core && cargo test`.
@@ -84,6 +85,30 @@ are in `desktop/docs/summarization.md`. In short:
   section contract; `parse_summary` is the parser.
 - `supported_matches` filters the model's participant claims to the ones the
   transcript supports (roster only normalizes casing).
+
+## `biscotti-calendar`
+
+The full API is documented in `desktop/calendar/README.md`; the load-bearing
+choices are in `desktop/docs/calendar.md`. In short:
+
+- `model`: `CalendarMeeting` (with `conference_url`, `platform`,
+  `is_meeting_like`, display helpers), `CalendarSchedule`, `CalendarInfo` and
+  `CalendarQuery::{upcoming, near, best_match}` (seven-day window, 90-minute
+  near window, 500-event cap).
+- `ics::{read_schedule, read_schedule_file}`: parses iCalendar into a window
+  with TZID/all-day/recurrence support; 10 MB and 2000-occurrence limits.
+- `providers`: `CalendarSource` trait, `IcsFileSource`, `FeedSource` (Google /
+  Microsoft subscription links), `ICloudSource` (CalDAV discovery + reports),
+  `CompositeSource`, `source_for_connection`, and the redirect-validating
+  `fetch_calendar`.
+- `connections::CalendarConnectionStore`: load/save the protected connection
+  list at `%LOCALAPPDATA%\BiscottiWin\Calendar\connections.dpapi`.
+- `service::CalendarService`: `configure`, `refresh` (revision-gated),
+  `upcoming`, `events_near`.
+
+Serialization: `CalendarMeeting` and `CalendarConnection` are serde models;
+the shell maps them to camelCase DTOs. `CalendarConnection`'s `Debug` is
+redacted on purpose.
 
 ## Planned Tauri commands
 
