@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  checkCaptureAccess,
+  openCaptureSettings,
+  type CaptureAccess,
+  type CaptureSettings,
+  type ChannelAccess,
+} from "../lib/access";
 import { inTauri } from "../lib/tauri";
 import {
   downloadModel,
@@ -19,15 +26,52 @@ function markOnboarded(): void {
   localStorage.setItem(ONBOARDED_KEY, "1");
 }
 
-type Step = "welcome" | "models";
+type Step = "welcome" | "access" | "models";
 
 type OnboardingProps = {
   onDone: () => void;
 };
 
+type AccessRowProps = {
+  label: string;
+  settings: CaptureSettings;
+  access: ChannelAccess | null;
+  checking: boolean;
+};
+
+/** One capture channel: what it is, whether it opened, and how to fix it. */
+function AccessRow({ label, settings, access, checking }: AccessRowProps) {
+  const ready = access?.ready === true;
+  const detail = checking
+    ? "Checking…"
+    : ready
+      ? access?.device
+      : (access?.reason ?? "Not checked yet.");
+  return (
+    <div className={`onboarding-access${ready ? " is-ready" : ""}`}>
+      <div className="onboarding-access-copy">
+        <span className="onboarding-access-name">{label}</span>
+        <span className="onboarding-access-detail">{detail}</span>
+      </div>
+      {ready ? (
+        <span className="onboarding-access-badge">Ready</span>
+      ) : (
+        <button
+          type="button"
+          disabled={!inTauri() || checking}
+          onClick={() => void openCaptureSettings(settings)}
+        >
+          Open settings
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
- * First-run setup: a welcome card, then the local model list. Nothing leaves
- * the machine, and the user can skip every download.
+ * First-run setup: a welcome card, a real microphone/system-audio check, then
+ * the local model list. Nothing leaves the machine, and the user can skip
+ * every download.
  */
 export function Onboarding({ onDone }: OnboardingProps) {
   const [step, setStep] = useState<Step>("welcome");
@@ -35,6 +79,10 @@ export function Onboarding({ onDone }: OnboardingProps) {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [access, setAccess] = useState<CaptureAccess | null>(null);
+  const [checkingAccess, setCheckingAccess] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
+  const checkingRef = useRef(false);
 
   useEffect(() => {
     if (step !== "models" || !settingsAvailable()) return;
@@ -52,6 +100,30 @@ export function Onboarding({ onDone }: OnboardingProps) {
     );
     return () => unlisten?.();
   }, [step]);
+
+  const checkAccess = useCallback(async () => {
+    if (!inTauri() || checkingRef.current) return;
+    checkingRef.current = true;
+    setCheckingAccess(true);
+    setAccessError(null);
+    try {
+      setAccess(await checkCaptureAccess());
+    } catch (reason) {
+      setAccessError(String(reason));
+    } finally {
+      checkingRef.current = false;
+      setCheckingAccess(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (step !== "access") return;
+    void checkAccess();
+    // The Windows settings page opens in another window; re-check on return.
+    const onFocus = () => void checkAccess();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [step, checkAccess]);
 
   const finish = () => {
     markOnboarded();
@@ -89,7 +161,7 @@ export function Onboarding({ onDone }: OnboardingProps) {
               <button
                 type="button"
                 className="onboarding-primary"
-                onClick={() => setStep("models")}
+                onClick={() => setStep("access")}
               >
                 Set up locally
               </button>
@@ -97,6 +169,71 @@ export function Onboarding({ onDone }: OnboardingProps) {
             <span className="onboarding-hint">
               Takes about a minute; models download separately.
             </span>
+          </>
+        ) : step === "access" ? (
+          <>
+            <h1 className="onboarding-title">Get ready to record</h1>
+            <p className="onboarding-text">
+              Biscotti records your microphone and the sound playing on this
+              PC. Windows has no approval pop-up, so both are checked now.
+            </p>
+            {inTauri() ? (
+              <>
+                <div className="onboarding-access-list">
+                  <AccessRow
+                    label="Microphone"
+                    settings="microphone"
+                    access={access?.microphone ?? null}
+                    checking={checkingAccess}
+                  />
+                  <AccessRow
+                    label="System audio"
+                    settings="sound"
+                    access={access?.systemAudio ?? null}
+                    checking={checkingAccess}
+                  />
+                </div>
+                {accessError ? (
+                  <span className="settings-error">{accessError}</span>
+                ) : null}
+                {access && !access.allReady ? (
+                  <span className="onboarding-hint">
+                    You can keep going, but a meeting recorded without these
+                    will be missing audio.
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="onboarding-hint">
+                Capture checks run in the desktop app.
+              </span>
+            )}
+            <div className="onboarding-actions">
+              <button
+                type="button"
+                className="onboarding-secondary"
+                onClick={() => setStep("welcome")}
+              >
+                Back
+              </button>
+              {inTauri() ? (
+                <button
+                  type="button"
+                  className="onboarding-secondary"
+                  disabled={checkingAccess}
+                  onClick={() => void checkAccess()}
+                >
+                  Check again
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="onboarding-primary"
+                onClick={() => setStep("models")}
+              >
+                {access && !access.allReady ? "Continue anyway" : "Continue"}
+              </button>
+            </div>
           </>
         ) : (
           <>
@@ -140,7 +277,7 @@ export function Onboarding({ onDone }: OnboardingProps) {
               <button
                 type="button"
                 className="onboarding-secondary"
-                onClick={() => setStep("welcome")}
+                onClick={() => setStep("access")}
               >
                 Back
               </button>
