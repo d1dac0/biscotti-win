@@ -7,7 +7,8 @@
 param(
     [string]$Version = "0.1.0",
     [string]$OutputDirectory = "",
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$Sign
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,6 +39,27 @@ $staging = Join-Path $env:TEMP "biscotti-desktop-$Version"
 Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $staging | Out-Null
 Copy-Item $exe (Join-Path $staging "Biscotti.exe")
+
+if ($Sign) {
+    if ([string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_BASE64) -or
+        [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)) {
+        throw "Before creating a signed release, configure WINDOWS_SIGNING_PFX_BASE64 and WINDOWS_SIGNING_PFX_PASSWORD in the windows-release GitHub Environment."
+    }
+    $windowsKits = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+    $signTool = Get-ChildItem -LiteralPath $windowsKits -Recurse -Filter signtool.exe -ErrorAction Stop |
+        Where-Object { $_.FullName -match "\\x64\\signtool\.exe$" } |
+        Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+        Select-Object -First 1
+    if (-not $signTool) { throw "SignTool was not found below $windowsKits" }
+    $certificatePath = Join-Path $env:TEMP "biscotti-desktop-signing.pfx"
+    try {
+        [IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:WINDOWS_SIGNING_PFX_BASE64))
+        & $signTool.FullName sign /fd SHA256 /f $certificatePath /p $env:WINDOWS_SIGNING_PFX_PASSWORD /tr "http://timestamp.digicert.com" /td SHA256 (Join-Path $staging "Biscotti.exe")
+        if ($LASTEXITCODE -ne 0) { throw "Signing Biscotti.exe failed." }
+    } finally {
+        Remove-Item $certificatePath -Force -ErrorAction SilentlyContinue
+    }
+}
 
 @"
 Biscotti $Version for Windows x64 (per-user ZIP)
