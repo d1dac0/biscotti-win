@@ -205,6 +205,7 @@ Also registered (issue #138, first slice):
 | `start_recording` | `recording::start_recording` | `{ title? }` | `{ meetingId, startedUtc }` |
 | `stop_recording` | `recording::stop_recording` | — | `{ meetingId, elapsedSeconds, micBytes, systemBytes, silenceWarnings }` |
 | `recording_status` | `recording::recording_status` | — | `{ elapsedSeconds, micBytes, systemBytes, micRms, systemRms, silenceWarningActive, silenceWarnings, deviceWarnings[] } \| null` |
+| `transcribe_meeting` | `transcription::transcribe_meeting` | `{ id }` | `{ meetingId, lineCount, durationSeconds }` |
 
 Recording writes `mic.wav` and `sys.wav` in the meeting folder as authenticated
 encrypted containers (`BISCWAV1`, AES-256-GCM frames, per-meeting key wrapped by
