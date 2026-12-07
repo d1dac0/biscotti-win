@@ -91,3 +91,21 @@ export async function loadMeetingDetail(
     return null;
   }
 }
+/** What a finished transcription reports. */
+export type TranscribedDto = {
+  meetingId: string;
+  lineCount: number;
+  durationSeconds: number;
+};
+
+/**
+ * Transcribes a saved meeting from its encrypted audio.
+ *
+ * Only the desktop app has the audio and the Whisper engine; the browser
+ * preview rejects the call instead of pretending it worked.
+ */
+export async function transcribeMeeting(
+  id: string,
+): Promise<TranscribedDto> {
+  return invokeCommand<TranscribedDto>("transcribe_meeting", { id });
+}

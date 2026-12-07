@@ -42,5 +42,7 @@ starts the dual-channel WASAPI recorder, and on stop seals both files and sets
 
 ## Remaining
 
-Playback WAV streaming, live-worker random access, the migration of legacy
-plaintext WAVs, and the encryption of the final transcription path.
+Playback WAV streaming, live-worker random access while recording, and the
+migration of legacy plaintext WAVs. Final transcription already reads the
+encrypted containers through a window source
+(`src-tauri/src/transcription.rs`).

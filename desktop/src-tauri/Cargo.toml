@@ -20,6 +20,7 @@ tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 biscotti-capture = { path = "../capture" }
 biscotti-core = { path = "../core" }
+biscotti-transcription = { path = "../transcription", features = ["whisper"] }
 chrono = "0.4"
 uuid = "1"
 serde = { version = "1", features = ["derive"] }

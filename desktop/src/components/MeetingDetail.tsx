@@ -4,10 +4,12 @@ import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
 import {
   loadMeetingDetail,
+  transcribeMeeting,
   type MeetingDetailDto,
   type NoteDto,
   type TranscriptLineDto,
 } from "../lib/meetings";
+import { inTauri } from "../lib/tauri";
 import { AvatarCluster } from "./Avatar";
 
 type Tab = "transcript" | "summary" | "notes";
@@ -47,6 +49,8 @@ function TimestampedNote({ note }: { note: NoteDto }) {
 export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [detail, setDetail] = useState<MeetingDetailDto | null>(null);
   const [tab, setTab] = useState<Tab>("transcript");
+  const [transcribing, setTranscribing] = useState(false);
+  const [transcribeError, setTranscribeError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,6 +62,24 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       cancelled = true;
     };
   }, [meeting.id]);
+
+  const canTranscribe =
+    detail !== null &&
+    (detail.processingStatus === "transcriptionPending" ||
+      detail.processingStatus === "transcriptionFailed");
+
+  const runTranscription = async () => {
+    setTranscribing(true);
+    setTranscribeError(null);
+    try {
+      await transcribeMeeting(meeting.id);
+      setDetail(await loadMeetingDetail(meeting.id));
+    } catch (error) {
+      setTranscribeError(String(error));
+    } finally {
+      setTranscribing(false);
+    }
+  };
 
   const transcript = detail?.transcript ?? [];
   const summary = detail?.summary ?? null;
@@ -97,7 +119,20 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
             {detail ? (
               <span className="detail-status">{detail.processingStatus}</span>
             ) : null}
+            {canTranscribe ? (
+              <button
+                type="button"
+                className="detail-action"
+                disabled={transcribing || !inTauri()}
+                onClick={() => void runTranscription()}
+              >
+                {transcribing ? "Transcribing…" : "Transcribe now"}
+              </button>
+            ) : null}
           </div>
+          {transcribeError ? (
+            <div className="detail-error">{transcribeError}</div>
+          ) : null}
           {attendees.length > 0 ? (
             <div className="attendee-chips">
               {attendees.map((name) => (

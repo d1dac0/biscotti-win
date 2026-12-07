@@ -165,7 +165,8 @@ pub fn meeting_detail(meeting: &Meeting) -> MeetingDetailDto {
 /// One meeting with its transcript, summary and notes.
 #[tauri::command]
 pub fn get_meeting(state: State<ShellStore>, id: String) -> Result<MeetingDetailDto, String> {
-    let uuid = uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
+    let uuid =
+        uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
     let meeting = state.store.load(uuid).map_err(|error| error.to_string())?;
     Ok(meeting_detail(&meeting))
 }
@@ -248,8 +249,14 @@ mod tests {
         meeting.processing_status = biscotti_core::MeetingProcessingStatus::Complete;
         meeting.action_items = vec!["send".into()];
         meeting.timestamped_notes = vec![
-            biscotti_core::TimestampedNote { text: "later".into(), start_seconds: 9.0 },
-            biscotti_core::TimestampedNote { text: "early".into(), start_seconds: 1.0 },
+            biscotti_core::TimestampedNote {
+                text: "later".into(),
+                start_seconds: 9.0,
+            },
+            biscotti_core::TimestampedNote {
+                text: "early".into(),
+                start_seconds: 1.0,
+            },
         ];
         for (i, start) in [5.0f64, 1.0].into_iter().enumerate() {
             meeting.transcript.push(TranscriptSegment {
