@@ -3,8 +3,11 @@ import { onShellEvent, inTauri, recordingHotkey, setRecordingHotkey } from "../l
 import {
   checkOllama,
   downloadModel,
+  getSettings,
   listModels,
+  saveSettings,
   settingsAvailable,
+  type AppSettingsJson,
   type ModelDto,
   type ModelProgress,
   type OllamaDto,
@@ -46,6 +49,9 @@ export function Settings() {
   const [importCsv, setImportCsv] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreviewDto | null>(null);
   const [imported, setImported] = useState<number | null>(null);
+  const [appSettings, setAppSettings] = useState<AppSettingsJson | null>(null);
+  const [vocabulary, setVocabulary] = useState("");
+  const [vocabularySaved, setVocabularySaved] = useState(false);
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -64,6 +70,13 @@ export function Settings() {
       .catch((reason) => setError(String(reason)));
     void listCalendarConnections()
       .then(setCalendars)
+      .catch((reason) => setError(String(reason)));
+    void getSettings()
+      .then((settings) => {
+        setAppSettings(settings);
+        const saved = settings.LocalVocabulary;
+        setVocabulary(typeof saved === "string" ? saved : "");
+      })
       .catch((reason) => setError(String(reason)));
     void onShellEvent<ModelProgress>("models://progress", setProgress).then(
       (stop) => {
@@ -162,6 +175,22 @@ export function Settings() {
       setImported(result.imported);
       setPreview(null);
       setImportCsv(null);
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  const saveVocabulary = async () => {
+    if (!appSettings) return;
+    setError(null);
+    setVocabularySaved(false);
+    try {
+      const updated = await saveSettings({
+        ...appSettings,
+        LocalVocabulary: vocabulary.trim() ? vocabulary : null,
+      });
+      setAppSettings(updated);
+      setVocabularySaved(true);
     } catch (reason) {
       setError(String(reason));
     }
@@ -327,6 +356,32 @@ export function Settings() {
                     </div>
                   </>
                 )}
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Custom vocabulary</span>
+                <textarea
+                  className="settings-vocabulary"
+                  value={vocabulary}
+                  rows={3}
+                  spellCheck={false}
+                  placeholder="Names, products or jargon, separated by commas or new lines"
+                  aria-label="Custom vocabulary"
+                  onChange={(event) => {
+                    setVocabulary(event.target.value);
+                    setVocabularySaved(false);
+                  }}
+                />
+                <div className="settings-model">
+                  <span className="settings-model-name">
+                    Guides Whisper's spelling of uncommon words.
+                  </span>
+                  <button type="button" onClick={() => void saveVocabulary()}>
+                    Save
+                  </button>
+                </div>
+                {vocabularySaved ? (
+                  <span className="settings-ok">Vocabulary saved</span>
+                ) : null}
               </div>
               <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Meeting transfer</span>

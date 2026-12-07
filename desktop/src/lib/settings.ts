@@ -46,3 +46,16 @@ export async function checkOllama(): Promise<OllamaDto> {
 export function settingsAvailable(): boolean {
   return inTauri();
 }
+
+/** The persisted app settings as an opaque JSON object. */
+export type AppSettingsJson = Record<string, unknown>;
+
+export async function getSettings(): Promise<AppSettingsJson> {
+  return invokeCommand<AppSettingsJson>("get_settings");
+}
+
+export async function saveSettings(
+  settings: AppSettingsJson,
+): Promise<AppSettingsJson> {
+  return invokeCommand<AppSettingsJson>("save_settings", { settings });
+}

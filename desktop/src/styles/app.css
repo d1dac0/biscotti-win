@@ -1603,3 +1603,20 @@ button.transcript-time:disabled {
   line-height: 1.5;
   white-space: pre-wrap;
 }
+.settings-vocabulary {
+  min-height: 56px;
+  padding: 7px 9px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 8px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  resize: vertical;
+}
+
+.settings-vocabulary:focus-visible {
+  outline: 2px solid var(--sage);
+  outline-offset: -1px;
+}
