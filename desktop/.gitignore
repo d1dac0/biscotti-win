@@ -1,2 +1,8 @@
+node_modules
+dist
+dist-ssr
+*.local
+src-tauri/target
 capture/target/
 capture/*.wav
+core/target/

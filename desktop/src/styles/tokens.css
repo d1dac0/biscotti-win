@@ -1,0 +1,192 @@
+/*
+ * Biscotti design tokens, ported 1:1 from the macOS app:
+ *   Packages/BiscottiKit/Sources/DesignSystem/Tokens.swift
+ *   Packages/BiscottiKit/Sources/DesignSystem/Color+Theme.swift
+ *   Packages/BiscottiKit/Sources/DesignSystem/Font+Theme.swift
+ *
+ * Light values are the exact sRGB literals from the Swift palette; dark values
+ * are the approved dark design. Views never branch on theme — they read these
+ * variables, and `<html data-theme>` flips the whole app.
+ */
+
+@font-face {
+  font-family: "Newsreader Display";
+  src: url("../assets/fonts/NewsreaderDisplay-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/JetBrainsMono-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+/* SF Pro cannot be bundled; Inter is the substitute (see epic #131 risks). */
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/Inter-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+
+  --font-ui: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Newsreader Display", "Iowan Old Style", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  /* Surfaces */
+  --paper: #fbfaf5;
+  --wall: #e4e1d8;
+  --card-fill: #ffffff;
+  --elevated-fill: #ffffff;
+  --sidebar-tint: #f6f5ef;
+  --list-pane: #f7f3eb;
+
+  /* Text */
+  --ink: #1a1813;
+  --ink-secondary: rgba(26, 24, 19, 0.54);
+  --ink-tertiary: rgba(26, 24, 19, 0.34);
+
+  /* Accent */
+  --sage: #4e7d5c;
+  --accent-fill: #4e7d5c;
+  --accent-wash-soft: rgba(78, 125, 92, 0.08);
+  --accent-wash-strong: rgba(78, 125, 92, 0.14);
+
+  /* Lines and chips */
+  --card-stroke: rgba(26, 22, 14, 0.1);
+  --hairline: rgba(26, 24, 19, 0.11);
+  --neutral-chip: rgba(26, 24, 19, 0.06);
+  --control-stroke: rgba(26, 24, 19, 0.16);
+
+  /* Shadows */
+  --card-shadow: rgba(0, 0, 0, 0.05);
+  --control-shadow: rgba(0, 0, 0, 0.06);
+
+  /* Recording */
+  --signal-red: #b23320;
+  --signal-red-text: #b23320;
+  --recording-tint-soft: rgba(178, 51, 32, 0.08);
+  --recording-tint-strong: rgba(178, 51, 32, 0.12);
+  --recording-outline: rgba(178, 51, 32, 0.32);
+  --recording-hover-fill: rgba(178, 51, 32, 0.05);
+
+  /* On a solid accent surface */
+  --on-accent: #ffffff;
+  --on-accent-muted: rgba(255, 255, 255, 0.72);
+
+  /* Stacked avatar ring matches the surface behind the circles */
+  --avatar-ring: #ffffff;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --paper: #100e09;
+  --wall: #110f09;
+  --card-fill: #1a170f;
+  --elevated-fill: #1a170f;
+  --sidebar-tint: #15130d;
+  --list-pane: #17140d;
+
+  --ink: #f7f2e8;
+  --ink-secondary: rgba(247, 242, 232, 0.58);
+  --ink-tertiary: rgba(247, 242, 232, 0.36);
+
+  --sage: #86c295;
+  --accent-fill: #56906a;
+  --accent-wash-soft: rgba(134, 194, 149, 0.12);
+  --accent-wash-strong: rgba(134, 194, 149, 0.16);
+
+  --card-stroke: rgba(247, 242, 232, 0.12);
+  --hairline: rgba(247, 242, 232, 0.12);
+  --neutral-chip: rgba(247, 242, 232, 0.07);
+  --control-stroke: rgba(247, 242, 232, 0.16);
+
+  --card-shadow: rgba(0, 0, 0, 0.4);
+  --control-shadow: rgba(0, 0, 0, 0.4);
+
+  --signal-red: #e5604a;
+  --signal-red-text: #f08a78;
+  --recording-tint-soft: rgba(229, 96, 74, 0.08);
+  --recording-tint-strong: rgba(229, 96, 74, 0.12);
+  --recording-outline: rgba(229, 96, 74, 0.36);
+  --recording-hover-fill: rgba(229, 96, 74, 0.05);
+
+  --avatar-ring: #1a170f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--wall);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+input {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+
+input::placeholder {
+  color: var(--ink-tertiary);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: none;
+}
+
+::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
