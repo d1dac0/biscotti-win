@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Home } from "./components/Home";
+import { Meetings } from "./components/Meetings";
+import { Settings } from "./components/Settings";
+import { Sidebar } from "./components/Sidebar";
+import { TitlebarSide } from "./components/Titlebar";
+import { Toolbar } from "./components/Toolbar";
+import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
+import { formatPlaybackTime } from "./lib/format";
+import type { Route } from "./lib/routes";
+import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
+
+const RECENT_MEETINGS = allMeetings.slice(0, 3);
+
+export default function App() {
+  const [route, setRoute] = useState<Route>("home");
+  const [query, setQuery] = useState("");
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
+    null,
+  );
+  const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // Countdowns tick every 30s; the REC counter every second.
+  useEffect(() => {
+    const interval = window.setInterval(
+      () => setNowMs(Date.now()),
+      recording ? 1000 : 30_000,
+    );
+    return () => window.clearInterval(interval);
+  }, [recording]);
+
+  // Follow the system theme unless ?theme= pins one.
+  useEffect(() => {
+    const forced = forcedTheme();
+    if (forced) {
+      applyTheme(forced);
+      return;
+    }
+    applyTheme(systemTheme());
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) => {
+      applyTheme(event.matches ? "dark" : "light");
+    };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  const toggleRecording = useCallback(() => {
+    setRecording((current) => {
+      if (current) return null;
+      const startedAt = Date.now();
+      setNowMs(startedAt);
+      return { startedAt };
+    });
+  }, []);
+
+  const handleQueryChange = useCallback(
+    (value: string) => {
+      setQuery(value);
+      if (value.trim() && route !== "meetings") setRoute("meetings");
+    },
+    [route],
+  );
+
+  const handleSelectMeeting = useCallback((id: string) => {
+    setSelectedMeetingId(id);
+    setRoute("meetings");
+  }, []);
+
+  // ⌘F / Ctrl+F focuses search; Escape clears it.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (
+        event.key === "Escape" &&
+        document.activeElement === searchRef.current
+      ) {
+        searchRef.current?.blur();
+        setQuery("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const now = new Date(nowMs);
+  const elapsedText = recording
+    ? formatPlaybackTime((nowMs - recording.startedAt) / 1000)
+    : "0:00";
+
+  return (
+    <div className="app">
+      <header className="titlebar">
+        <TitlebarSide />
+        <Toolbar
+          route={route}
+          onHome={() => setRoute("home")}
+          isRecording={recording !== null}
+          elapsedText={elapsedText}
+          onToggleRecording={toggleRecording}
+          query={query}
+          onQueryChange={handleQueryChange}
+          searchRef={searchRef}
+        />
+      </header>
+
+      <div className="shell">
+        <Sidebar
+          route={route}
+          onNavigate={setRoute}
+          recording={recording}
+          now={now}
+          upcoming={upcomingEvents}
+        />
+
+        <main className="detail">
+          {route === "home" ? (
+            <Home
+              now={now}
+              upcoming={upcomingEvents}
+              recent={RECENT_MEETINGS}
+              pastCount={allMeetings.length}
+              isRecording={recording !== null}
+              onStartRecording={toggleRecording}
+              onSeeAll={() => setRoute("meetings")}
+              onSelectMeeting={handleSelectMeeting}
+            />
+          ) : null}
+
+          {route === "meetings" ? (
+            <Meetings
+              meetings={allMeetings}
+              query={query}
+              selectedId={selectedMeetingId}
+              now={now}
+              onSelect={setSelectedMeetingId}
+            />
+          ) : null}
+
+          {route === "settings" ? <Settings /> : null}
+        </main>
+      </div>
+    </div>
+  );
+}
