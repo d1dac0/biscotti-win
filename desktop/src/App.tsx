@@ -7,21 +7,27 @@ import { TitlebarSide } from "./components/Titlebar";
 import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
+import { loadMeetings } from "./lib/meetings";
 import type { Route } from "./lib/routes";
 import { onShellEvent, setRecordingState } from "./lib/tauri";
 import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
 
-const RECENT_MEETINGS = allMeetings.slice(0, 3);
-
 export default function App() {
   const [route, setRoute] = useState<Route>("home");
   const [query, setQuery] = useState("");
+  const [meetings, setMeetings] = useState(allMeetings);
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null,
   );
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
+
+  // Real meeting history when the Rust backend is there; fixtures in the
+  // browser preview.
+  useEffect(() => {
+    void loadMeetings(allMeetings).then(setMeetings);
+  }, []);
 
   // Countdowns tick every 30s; the REC counter every second.
   useEffect(() => {
@@ -146,8 +152,8 @@ export default function App() {
             <Home
               now={now}
               upcoming={upcomingEvents}
-              recent={RECENT_MEETINGS}
-              pastCount={allMeetings.length}
+              recent={meetings.slice(0, 3)}
+              pastCount={meetings.length}
               isRecording={recording !== null}
               onStartRecording={toggleRecording}
               onSeeAll={() => setRoute("meetings")}
@@ -157,7 +163,7 @@ export default function App() {
 
           {route === "meetings" ? (
             <Meetings
-              meetings={allMeetings}
+              meetings={meetings}
               query={query}
               selectedId={selectedMeetingId}
               now={now}
