@@ -154,7 +154,9 @@ Decision: [Rust + Tauri re-platform](docs/specs/rust-tauri-replatform.md).
 - [ ] #134 Rust WASAPI dual-channel capture
 - [ ] #135 Rust Whisper transcription and model management
 - [ ] #136 Rust local summarization with Ollama
-- [ ] #137 Rust Windows integration: tray, hotkey, calendar, MCP
+- [ ] #137 Rust Windows integration: tray, hotkey, notifications, single instance
+- [ ] #147 Rust calendar providers (ICS, Outlook, Google/Microsoft, iCloud)
+- [ ] #148 Rust MCP server for meeting notes
 - [ ] #138 Parity cutover and removal of the .NET app
 
 Licence: the Mac app is PolyForm Perimeter 1.0.1; its competition clause covers

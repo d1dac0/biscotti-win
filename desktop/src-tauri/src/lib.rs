@@ -1,10 +1,38 @@
 //! Biscotti desktop shell. The window is undecorated: the React titlebar draws
-//! the macOS traffic lights and owns the drag region. Business logic arrives
-//! with the Rust data layer (epic #131, P1+).
+//! the macOS traffic lights and owns the drag region. The tray, global hotkey
+//! and notifications live in [`integration`]; business logic arrives with the
+//! Rust crates (epic #131).
+
+mod integration;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin so a second launch is redirected early.
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            integration::show_main(app);
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(integration::on_shortcut)
+                .build(),
+        )
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![
+            integration::recording_hotkey,
+            integration::set_recording_hotkey,
+            integration::set_recording_state,
+        ])
+        .setup(integration::setup)
+        .on_window_event(|window, event| {
+            // Closing the window hides it to the tray; Quit is explicit.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Biscotti");
 }

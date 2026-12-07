@@ -130,6 +130,28 @@ Notes for the shell:
 - `get_settings`/`save_settings` are plaintext, as before; they never contain
   transcripts.
 
+## Tauri shell integration (`src-tauri`)
+
+Registered in the shell now (issue #137, decision in
+`desktop/docs/windows-integration.md`):
+
+| Command | Rust call | Request | Response |
+| --- | --- | --- | --- |
+| `recording_hotkey` | `integration::recording_hotkey` | — | `string \| null` |
+| `set_recording_hotkey` | `integration::set_recording_hotkey` | `{ chord }` | the registered chord |
+| `set_recording_state` | `integration::set_recording_state` | `{ recording, notify }` | `null` |
+
+The shell emits these events to the UI:
+
+| Event | Payload | When |
+| --- | --- | --- |
+| `recording://toggle` | `boolean` (currently recording) | Tray "Start/Stop recording" or the global hotkey |
+| `recording://state` | `boolean` | After `set_recording_state`, as a mirror |
+| `navigation://route` | `"settings"` | Tray "Settings" |
+
+The hotkey is persisted in `biscotti-core` settings (`recording_hotkey`) and
+the tray label follows the same recording state as the toolbar.
+
 ## Boundaries
 
 - No network access anywhere in `biscotti-core`; the audio, transcription,
