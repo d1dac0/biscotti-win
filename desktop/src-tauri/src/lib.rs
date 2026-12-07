@@ -6,6 +6,7 @@
 mod commands;
 mod integration;
 mod recording;
+mod settings;
 mod summaries;
 mod transcription;
 
@@ -35,6 +36,9 @@ pub fn run() {
             recording::recording_status,
             transcription::transcribe_meeting,
             summaries::summarize_meeting,
+            settings::list_models,
+            settings::download_model,
+            settings::check_ollama,
         ])
         .setup(|app| {
             integration::setup(app)?;

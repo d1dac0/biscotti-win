@@ -148,12 +148,12 @@ contract to implement against.
 | `search_meetings` | `store.search(query)` | `{ query }` | `SearchHit[]` |
 | `get_settings` | `store.load_settings()` | — | `SettingsDto` |
 | `save_settings` | `store.save_settings(&settings)` | `{ settings }` | `SettingsDto` |
-| `list_models` | `ModelStore::is_downloaded` per model | — | `ModelDto[]` |
-| `download_model` | `store.ensure_downloaded(model, &HttpDownloadSource::new(), emit)` | `{ id }` | `ModelDto`, progress events |
+| `list_models` | `settings::list_models` | — | `ModelDto[]` (`{ id, displayName, approxBytes, downloaded }`) |
+| `download_model` | `settings::download_model` | `{ id }` | `ModelDto`; emits `models://progress` (`{ id, fraction, phase }`) |
 | `transcribe_audio` | `WhisperEngine::transcribe(wav, options)` | `{ wavBase64 or path, language?, vocabulary? }` | `TranscriptLineDto[]` |
 | `start_live_transcription` | `LiveWorker::new` + a polling thread over `biscotti-core` audio | `{ meetingId }` | `{ started: true }` |
 | `stop_live_transcription` | `begin_completing()` + drain | `{ meetingId }` | `{ lines, warnings }` |
-| `check_ollama` | `OllamaClient::check_readiness()` | `{ model? }` | `{ serverAvailable, models, error, message }` |
+| `check_ollama` | `settings::check_ollama` | — | `{ serverAvailable, models[], error, message, selected }` |
 | `summarize_meeting` | `summaries::summarize_meeting` | `{ id }` | `{ meetingId, title, actionItemCount, participantMatches[] }` |
 | `ask_meeting` | `build_custom_prompt` + `OllamaClient::generate` | `{ meetingId, question }` | `{ answer }` |
 
