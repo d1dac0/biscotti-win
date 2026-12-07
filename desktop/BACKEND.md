@@ -10,6 +10,7 @@ layer (`biscotti-core`, issue #133).
 | Crate | Folder | Purpose |
 | --- | --- | --- |
 | `biscotti-core` | `desktop/core/` | Models, encrypted meeting store, tags, history search |
+| `biscotti-transcription` | `desktop/transcription/` | Whisper models and downloads, WAV handling, live windowed transcription |
 
 Each crate is standalone (no root workspace) so it can be built and tested on
 its own: `cd desktop/core && cargo test`.
@@ -35,7 +36,34 @@ Serialization: `Meeting` and the other persisted models use the on-disk
 PascalCase shape. `SearchHit` and `TagSummary` are camelCase. The shell maps
 persisted models to camelCase DTOs before sending them to the frontend.
 
-## Planned Tauri commands
+## `biscotti-transcription`
+
+The full API is documented in `desktop/transcription/README.md`; the
+load-bearing choices are in `desktop/docs/transcription.md`. In short:
+
+- `ModelStore::app_data_default()` roots models at
+  `%LOCALAPPDATA%\BiscottiWin\Models`; `ensure_downloaded(model, source,
+  progress)` downloads or resumes and returns the model path.
+- Models: `WhisperModel::LARGE_V3_TURBO` (`ggml-large-v3-turbo.bin`, ~1.62 GB)
+  and `WhisperModel::SMALL` (`ggml-small.bin`, ~466 MB). `is_downloaded`
+  requires at least 90% of the approximate size so a truncated file never
+  counts.
+- `Transcriber` is the engine trait (`FakeTranscriber` in tests);
+  `WhisperEngine::load(path)` is the whisper.cpp implementation behind the
+  `whisper` feature and `WhisperEngine::with_threads` caps inference threads.
+- `LiveWorker` reads 30-second windows per channel from an
+  `AudioWindowSource`, offsets timestamps by window position and drains
+  partial windows after `begin_completing()`.
+- `merge_channels` and `GapBasedLabeller` are the pre-diarization fallbacks;
+  `SpeakerLabeller` is the hook the acoustic labeller will implement.
+- CUDA is the `cuda` feature (whisper.cpp build). Runtime download and
+  activation are not ported yet: choose it only when the CUDA build is
+  present, otherwise stay on CPU (same policy as the .NET app).
+
+Serialization: `TranscriptLine { speaker, text, startSeconds, endSeconds,
+words[] }` is mapped to camelCase DTOs by the shell.
+
+
 
 These are the commands the data layer enables. They are not registered yet; the
 shell slice adds them in `desktop/src-tauri/`. Names and payloads are the
@@ -56,6 +84,11 @@ contract to implement against.
 | `search_meetings` | `store.search(query)` | `{ query }` | `SearchHit[]` |
 | `get_settings` | `store.load_settings()` | — | `SettingsDto` |
 | `save_settings` | `store.save_settings(&settings)` | `{ settings }` | `SettingsDto` |
+| `list_models` | `ModelStore::is_downloaded` per model | — | `ModelDto[]` |
+| `download_model` | `store.ensure_downloaded(model, &HttpDownloadSource::new(), emit)` | `{ id }` | `ModelDto`, progress events |
+| `transcribe_audio` | `WhisperEngine::transcribe(wav, options)` | `{ wavBase64 or path, language?, vocabulary? }` | `TranscriptLineDto[]` |
+| `start_live_transcription` | `LiveWorker::new` + a polling thread over `biscotti-core` audio | `{ meetingId }` | `{ started: true }` |
+| `stop_live_transcription` | `begin_completing()` + drain | `{ meetingId }` | `{ lines, warnings }` |
 
 Notes for the shell:
 
