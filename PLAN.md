@@ -156,6 +156,7 @@ Decision: [Rust + Tauri re-platform](docs/specs/rust-tauri-replatform.md).
 - [ ] #136 Rust local summarization with Ollama
 - [ ] #137 Rust Windows integration: tray, hotkey, notifications, single instance
 - [ ] #147 Rust calendar providers (ICS, Outlook, Google/Microsoft, iCloud)
+- [ ] #150 Rust classic Outlook calendar source (COM)
 - [ ] #148 Rust MCP server for meeting notes
 - [ ] #138 Parity cutover and removal of the .NET app
 
