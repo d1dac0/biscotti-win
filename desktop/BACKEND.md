@@ -156,6 +156,10 @@ contract to implement against.
 | `check_ollama` | `settings::check_ollama` | — | `{ serverAvailable, models[], error, message, selected }` |
 | `summarize_meeting` | `summaries::summarize_meeting` | `{ id }` | `{ meetingId, title, actionItemCount, participantMatches[] }` |
 | `ask_meeting` | `build_custom_prompt` + `OllamaClient::generate` | `{ meetingId, question }` | `{ answer }` |
+| `list_calendar_connections` | `calendar::list_calendar_connections` | - | `CalendarConnectionDto[]` (secrets redacted) |
+| `save_calendar_connection` | `calendar::save_calendar_connection` | `{ input }` | `CalendarConnectionDto[]` |
+| `delete_calendar_connection` | `calendar::delete_calendar_connection` | `{ id }` | `CalendarConnectionDto[]` |
+| `upcoming_events` | `calendar::upcoming_events` | - | `{ events: UpcomingEventDto[], warnings[] }` |
 
 Notes for the shell:
 

@@ -1272,3 +1272,41 @@
   margin-left: 0;
   text-align: left;
 }
+.settings-calendar-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.settings-calendar-form input,
+.settings-calendar-form select {
+  height: 26px;
+  padding: 0 8px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 6px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.settings-calendar-form input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.settings-calendar-form .settings-wide-input {
+  flex: 1 1 220px;
+}
+
+.settings-calendar-form button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 6px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}

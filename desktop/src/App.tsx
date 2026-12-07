@@ -7,6 +7,7 @@ import { TitlebarSide } from "./components/Titlebar";
 import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
+import { loadUpcomingEvents, toUpcomingEvent } from "./lib/calendar";
 import { loadMeetings } from "./lib/meetings";
 import { startRecording, stopRecording } from "./lib/recording";
 import type { Route } from "./lib/routes";
@@ -17,6 +18,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>("home");
   const [query, setQuery] = useState("");
   const [meetings, setMeetings] = useState(allMeetings);
+  const [upcoming, setUpcoming] = useState(upcomingEvents);
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(
     null,
   );
@@ -29,6 +31,14 @@ export default function App() {
   // browser preview.
   useEffect(() => {
     void loadMeetings(allMeetings).then(setMeetings);
+    // Keep the fixture preview when no calendar is configured yet.
+    void loadUpcomingEvents()
+      .then((result) => {
+        if (result.events.length > 0) {
+          setUpcoming(result.events.map(toUpcomingEvent));
+        }
+      })
+      .catch((error) => console.error("Biscotti: calendar load failed", error));
   }, []);
 
   // Countdowns tick every 30s; the REC counter every second.
@@ -174,14 +184,14 @@ export default function App() {
           onNavigate={setRoute}
           recording={recording}
           now={now}
-          upcoming={upcomingEvents}
+          upcoming={upcoming}
         />
 
         <main className="detail">
           {route === "home" ? (
             <Home
               now={now}
-              upcoming={upcomingEvents}
+              upcoming={upcoming}
               recent={meetings.slice(0, 3)}
               pastCount={meetings.length}
               isRecording={recording !== null}
