@@ -1427,3 +1427,124 @@ button.transcript-time:disabled {
   outline: none;
   background: var(--elevated-fill);
 }
+/* First-run onboarding */
+.onboarding {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  background: var(--paper);
+}
+
+.onboarding-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(440px, 86vw);
+  padding: 36px 32px 30px;
+  background: var(--card-fill);
+  border: 0.5px solid var(--card-stroke);
+  border-radius: var(--radius-card, 12px);
+  box-shadow: 0 1px 1.5px var(--card-shadow);
+  text-align: center;
+}
+
+.onboarding-title {
+  margin: 6px 0 0;
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.26px;
+  color: var(--ink);
+}
+
+.onboarding-text {
+  margin: 0;
+  max-width: 340px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.onboarding-models {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.onboarding-model {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 8px;
+}
+
+.onboarding-model-name {
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.onboarding-model button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 6px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.onboarding-model button:hover:not(:disabled) {
+  background: var(--neutral-chip);
+}
+
+.onboarding-model button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.onboarding-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.onboarding-primary {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-fill);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.onboarding-primary:hover {
+  filter: brightness(1.05);
+}
+
+.onboarding-secondary {
+  height: 32px;
+  padding: 0 14px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 8px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.onboarding-hint {
+  font-size: 11.5px;
+  color: var(--ink-tertiary);
+}

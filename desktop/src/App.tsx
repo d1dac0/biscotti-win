@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Home } from "./components/Home";
 import { Meetings } from "./components/Meetings";
+import { Onboarding, isOnboarded } from "./components/Onboarding";
 import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/Sidebar";
 import { TitlebarSide } from "./components/Titlebar";
@@ -25,6 +26,7 @@ export default function App() {
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [liveLines, setLiveLines] = useState(0);
+  const [onboarded, setOnboarded] = useState(isOnboarded);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -153,6 +155,10 @@ export default function App() {
   const elapsedText = recording
     ? formatPlaybackTime((nowMs - recording.startedAt) / 1000)
     : "0:00";
+
+  if (!onboarded) {
+    return <Onboarding onDone={() => setOnboarded(true)} />;
+  }
 
   return (
     <div className="app">
