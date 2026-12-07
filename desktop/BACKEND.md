@@ -155,7 +155,7 @@ contract to implement against.
 | `stop_live_transcription` | `begin_completing()` + drain | `{ meetingId }` | `{ lines, warnings }` |
 | `check_ollama` | `settings::check_ollama` | — | `{ serverAvailable, models[], error, message, selected }` |
 | `summarize_meeting` | `summaries::summarize_meeting` | `{ id }` | `{ meetingId, title, actionItemCount, participantMatches[] }` |
-| `ask_meeting` | `build_custom_prompt` + `OllamaClient::generate` | `{ meetingId, question }` | `{ answer }` |
+| `ask_meeting` | `followups::ask_meeting` | `{ id, question }` | `{ question, answer }` |
 | `list_calendar_connections` | `calendar::list_calendar_connections` | - | `CalendarConnectionDto[]` (secrets redacted) |
 | `save_calendar_connection` | `calendar::save_calendar_connection` | `{ input }` | `CalendarConnectionDto[]` |
 | `delete_calendar_connection` | `calendar::delete_calendar_connection` | `{ id }` | `CalendarConnectionDto[]` |

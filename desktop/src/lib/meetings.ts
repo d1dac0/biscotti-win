@@ -176,3 +176,12 @@ export async function importMeetingsCsv(
 ): Promise<ImportResultDto> {
   return invokeCommand<ImportResultDto>("import_meetings_csv", { csv });
 }
+export type AnswerDto = { question: string; answer: string };
+
+/** Asks the local model a question about one meeting. */
+export async function askMeeting(
+  id: string,
+  question: string,
+): Promise<AnswerDto> {
+  return invokeCommand<AnswerDto>("ask_meeting", { id, question });
+}
