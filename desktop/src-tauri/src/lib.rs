@@ -24,6 +24,7 @@ pub fn run() {
             integration::set_recording_hotkey,
             integration::set_recording_state,
             commands::list_meetings,
+            commands::get_meeting,
             commands::get_settings,
             commands::save_settings,
         ])

@@ -20,5 +20,6 @@ tauri-plugin-notification = "2"
 tauri-plugin-single-instance = "2"
 biscotti-core = { path = "../core" }
 chrono = "0.4"
+uuid = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

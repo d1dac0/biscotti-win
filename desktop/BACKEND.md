@@ -199,6 +199,7 @@ Also registered (issue #138, first slice):
 | Command | Rust call | Request | Response |
 | --- | --- | --- | --- |
 | `list_meetings` | `commands::list_meetings` | — | `MeetingRow[]` (`{ id, title, startedUtc, endedUtc, durationSeconds, participants[], participantCount, summary, tags[], transcriptLineCount }`) |
+| `get_meeting` | `commands::get_meeting` | `{ id }` | `MeetingDetailDto` (`{ id, title, startedUtc, endedUtc, processingStatus, summary, notes, actionItems[], tags[], calendarAttendees[], timestampedNotes[], transcript[] }`) |
 | `get_settings` | `commands::get_settings` | — | `AppSettings` |
 | `save_settings` | `commands::save_settings` | `{ settings }` | `AppSettings` |
 

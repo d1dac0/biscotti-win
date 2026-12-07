@@ -43,3 +43,51 @@ export async function loadMeetings(fallback: Meeting[]): Promise<Meeting[]> {
     return fallback;
   }
 }
+
+/** One transcript line from the Rust store. */
+export type TranscriptLineDto = {
+  speaker: string;
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+};
+
+/** A timestamped note from the Rust store. */
+export type NoteDto = {
+  text: string;
+  startSeconds: number;
+};
+
+/** The full meeting shown in the detail pane. */
+export type MeetingDetailDto = {
+  id: string;
+  title: string;
+  startedUtc: string;
+  endedUtc: string | null;
+  processingStatus: string;
+  summary: string | null;
+  notes: string | null;
+  actionItems: string[];
+  tags: string[];
+  calendarAttendees: string[];
+  timestampedNotes: NoteDto[];
+  transcript: TranscriptLineDto[];
+};
+
+/**
+ * Loads one meeting's transcript, summary and notes.
+ *
+ * Returns null in the browser preview or when the record cannot be read; the
+ * detail pane then keeps its placeholder instead of crashing.
+ */
+export async function loadMeetingDetail(
+  id: string,
+): Promise<MeetingDetailDto | null> {
+  if (!inTauri()) return null;
+  try {
+    return await invokeCommand<MeetingDetailDto>("get_meeting", { id });
+  } catch (error) {
+    console.error("Biscotti: could not load the meeting", error);
+    return null;
+  }
+}
