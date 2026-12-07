@@ -39,9 +39,17 @@ script from a Visual Studio Developer shell (or with VS's CMake and Ninja on
 
 ## Signing
 
-The ZIP is currently unsigned. The repository already has the Windows signing
-secrets for the .NET release; the cutover can sign `Biscotti.exe` with the same
-certificate before zipping. Until then, SmartScreen may warn on first run.
+Decided: the Rust/Tauri app is the release target, shipped as the per-user ZIP,
+and `Biscotti.exe` is signed with the existing Windows signing certificate.
+
+`tools/package-desktop.ps1 -Sign` uses `WINDOWS_SIGNING_PFX_BASE64` /
+`WINDOWS_SIGNING_PFX_PASSWORD` (the same `windows-release` environment secrets
+as the .NET release) and `signtool` with SHA-256 and a timestamp.
+`.github/workflows/release-desktop.yml` builds, signs and publishes the ZIP on a
+`desktop-v*` tag.
+
+Until a signed release is published, SmartScreen may warn on first run of a
+locally built exe.
 
 ## Verification
 
