@@ -121,3 +121,25 @@ export type SummarizedDto = {
 export async function summarizeMeeting(id: string): Promise<SummarizedDto> {
   return invokeCommand<SummarizedDto>("summarize_meeting", { id });
 }
+/** Adds a tag to a meeting; resolves to the meeting's tags. */
+export async function addMeetingTag(
+  id: string,
+  tag: string,
+): Promise<string[]> {
+  return invokeCommand<string[]>("add_meeting_tag", { id, tag });
+}
+
+/** Removes a tag from a meeting; resolves to the meeting's tags. */
+export async function removeMeetingTag(
+  id: string,
+  tag: string,
+): Promise<string[]> {
+  return invokeCommand<string[]>("remove_meeting_tag", { id, tag });
+}
+
+export type TagSummaryDto = { name: string; count: number };
+
+/** Every tag with its meeting count. */
+export async function listTags(): Promise<TagSummaryDto[]> {
+  return invokeCommand<TagSummaryDto[]>("list_tags");
+}
