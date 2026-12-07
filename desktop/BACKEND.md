@@ -202,6 +202,15 @@ Also registered (issue #138, first slice):
 | `get_meeting` | `commands::get_meeting` | `{ id }` | `MeetingDetailDto` (`{ id, title, startedUtc, endedUtc, processingStatus, summary, notes, actionItems[], tags[], calendarAttendees[], timestampedNotes[], transcript[] }`) |
 | `get_settings` | `commands::get_settings` | — | `AppSettings` |
 | `save_settings` | `commands::save_settings` | `{ settings }` | `AppSettings` |
+| `start_recording` | `recording::start_recording` | `{ title? }` | `{ meetingId, startedUtc }` |
+| `stop_recording` | `recording::stop_recording` | — | `{ meetingId, elapsedSeconds, micBytes, systemBytes, silenceWarnings }` |
+| `recording_status` | `recording::recording_status` | — | `{ elapsedSeconds, micBytes, systemBytes, micRms, systemRms, silenceWarningActive, silenceWarnings, deviceWarnings[] } \| null` |
+
+Recording writes `mic.wav` and `sys.wav` in the meeting folder as authenticated
+encrypted containers (`BISCWAV1`, AES-256-GCM frames, per-meeting key wrapped by
+DPAPI) - see `desktop/docs/audio-encryption.md`. Starting creates the meeting
+with status `recording`; stopping seals the files and sets it to
+`transcriptionPending`.
 
 The shell opens `biscotti-core`'s default store at startup and manages it as
 `ShellStore` state. The frontend uses `list_meetings` when running under Tauri

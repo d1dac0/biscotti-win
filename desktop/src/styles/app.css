@@ -1200,3 +1200,28 @@
   line-height: 1.45;
   color: var(--read);
 }
+/* Recording error banner */
+.app-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: var(--error-background);
+  color: var(--signal-red-text);
+  font-size: 12.5px;
+  border-bottom: 0.5px solid var(--hairline);
+}
+
+.app-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-banner button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}

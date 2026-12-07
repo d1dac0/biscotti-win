@@ -45,11 +45,13 @@ use std::path::PathBuf;
 
 use uuid::Uuid;
 
+pub mod audio;
 pub mod crypto;
 pub mod models;
 pub mod search;
 pub mod store;
 
+pub use crate::audio::{EncryptedAudioReader, EncryptedAudioWriter, is_encrypted, new_channel_id, new_meeting_key};
 pub use crate::crypto::{
     protect, protect_text, unprotect, unprotect_text, write_protected_atomic, ENVELOPE_PREFIX,
     LEGACY_PREFIX,
