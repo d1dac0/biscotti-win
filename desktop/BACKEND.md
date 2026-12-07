@@ -160,6 +160,7 @@ contract to implement against.
 | `save_calendar_connection` | `calendar::save_calendar_connection` | `{ input }` | `CalendarConnectionDto[]` |
 | `delete_calendar_connection` | `calendar::delete_calendar_connection` | `{ id }` | `CalendarConnectionDto[]` |
 | `upcoming_events` | `calendar::upcoming_events` | - | `{ events: UpcomingEventDto[], warnings[] }` |
+| `read_audio_window` | `playback::read_audio_window` | `{ id, channel?, offsetSeconds?, seconds? }` | `{ pcmBase64, offsetSeconds, totalSeconds, sampleRate }` |
 
 Notes for the shell:
 

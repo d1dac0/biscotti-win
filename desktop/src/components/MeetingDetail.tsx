@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Meeting } from "../data/fixtures";
 import { meetingSubtitle } from "../data/fixtures";
 import { formatPlaybackTime } from "../lib/format";
@@ -11,6 +11,7 @@ import {
   type TranscriptLineDto,
 } from "../lib/meetings";
 import { inTauri } from "../lib/tauri";
+import { MeetingAudioPlayer, type AudioChannel } from "../lib/audio";
 import { AvatarCluster } from "./Avatar";
 
 type Tab = "transcript" | "summary" | "notes";
@@ -23,10 +24,24 @@ function timed(seconds: number): string {
   return formatPlaybackTime(Math.max(0, seconds));
 }
 
-function TranscriptLine({ line }: { line: TranscriptLineDto }) {
+function TranscriptLine({
+  line,
+  onPlayFrom,
+}: {
+  line: TranscriptLineDto;
+  onPlayFrom?: (seconds: number) => void;
+}) {
   return (
     <div className="transcript-line">
-      <span className="transcript-time">{timed(line.startSeconds)}</span>
+      <button
+        type="button"
+        className="transcript-time"
+        title="Play from here"
+        disabled={!onPlayFrom}
+        onClick={() => onPlayFrom?.(line.startSeconds)}
+      >
+        {timed(line.startSeconds)}
+      </button>
       <span className="transcript-speaker">{line.speaker}</span>
       <span className="transcript-text">{line.text}</span>
     </div>
@@ -53,6 +68,43 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [transcribing, setTranscribing] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
   const [transcribeError, setTranscribeError] = useState<string | null>(null);
+  const [channel, setChannel] = useState<AudioChannel>("mic");
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const playerRef = useRef<MeetingAudioPlayer | null>(null);
+  if (playerRef.current === null) playerRef.current = new MeetingAudioPlayer();
+
+  // Keep the transport clock ticking while a window plays.
+  useEffect(() => {
+    if (!playing) return;
+    const interval = window.setInterval(
+      () => setPosition(playerRef.current?.position ?? 0),
+      500,
+    );
+    return () => window.clearInterval(interval);
+  }, [playing]);
+
+  const playFrom = async (seconds: number) => {
+    setTranscribeError(null);
+    try {
+      await playerRef.current?.play(meeting.id, channel, seconds);
+      setPlaying(true);
+      setPosition(seconds);
+    } catch (error) {
+      setPlaying(false);
+      setTranscribeError(String(error));
+    }
+  };
+
+  const togglePlayback = () => {
+    if (playing) {
+      playerRef.current?.pause();
+      setPosition(playerRef.current?.position ?? position);
+      setPlaying(false);
+    } else {
+      void playFrom(position);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -173,6 +225,34 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
         </div>
       </header>
 
+      {detail !== null && inTauri() ? (
+        <div className="audio-transport">
+          <button
+            type="button"
+            className="transport-play"
+            onClick={togglePlayback}
+            title={playing ? "Pause" : "Play"}
+          >
+            {playing ? "Pause" : "Play"}
+          </button>
+          <span className="transport-time mono">{timed(position)}</span>
+          <span className="transport-spacer" />
+          <select
+            className="transport-channel"
+            value={channel}
+            aria-label="Audio channel"
+            onChange={(event) => {
+              playerRef.current?.pause();
+              setPlaying(false);
+              setChannel(event.target.value as AudioChannel);
+            }}
+          >
+            <option value="mic">Microphone</option>
+            <option value="system">System audio</option>
+          </select>
+        </div>
+      ) : null}
+
       <nav className="detail-tabs" aria-label="Meeting sections">
         {tabs.map((entry) => (
           <button
@@ -201,7 +281,11 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
             <div className="empty-list">No transcript was saved.</div>
           ) : (
             transcript.map((line, index) => (
-              <TranscriptLine key={index} line={line} />
+              <TranscriptLine
+                key={index}
+                line={line}
+                onPlayFrom={(seconds) => void playFrom(seconds)}
+              />
             ))
           )
         ) : tab === "summary" ? (
