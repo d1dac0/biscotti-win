@@ -13,6 +13,7 @@ layer (`biscotti-core`, issue #133).
 | `biscotti-transcription` | `desktop/transcription/` | Whisper models and downloads, WAV handling, live windowed transcription |
 | `biscotti-ai` | `desktop/ai/` | Local Ollama client, summary prompts and parsing, speaker-match evidence |
 | `biscotti-calendar` | `desktop/calendar/` | Calendar providers, iCalendar parsing, protected connections, upcoming queries |
+| `biscotti-mcp` | `desktop/mcp/` | Read-only MCP server (stdio) over the meeting store |
 
 Each crate is standalone (no root workspace) so it can be built and tested on
 its own: `cd desktop/core && cargo test`.
@@ -109,6 +110,22 @@ choices are in `desktop/docs/calendar.md`. In short:
 Serialization: `CalendarMeeting` and `CalendarConnection` are serde models;
 the shell maps them to camelCase DTOs. `CalendarConnection`'s `Debug` is
 redacted on purpose.
+
+## `biscotti-mcp`
+
+The full API is documented in `desktop/mcp/README.md`; the load-bearing
+choices are in `desktop/docs/mcp.md`. In short:
+
+- The binary is `biscotti-mcp` (`cargo run --bin biscotti-mcp`); it speaks MCP
+  over stdio and keeps stdout clean.
+- Tools keep the .NET names: `search-meetings` (`query`, `limit`),
+  `get-meeting` (`meetingId`) and `get-transcript` (`meetingId`, `offset`,
+  `limit`).
+- `MeetingQueryService` reads `Store::open_default()` (the Meetings folder) and
+  returns bounded, paginated, structured payloads; bad ids and missing
+  meetings are `found: false` answers.
+- `MeetingServer` is the `rmcp` server; tests call its handlers and also run
+  the real binary through a stdio client.
 
 ## Planned Tauri commands
 

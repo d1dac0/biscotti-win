@@ -1,0 +1,26 @@
+[package]
+name = "biscotti-mcp"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Read-only MCP server exposing Biscotti's local meeting notes over stdio"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "biscotti-mcp"
+path = "src/main.rs"
+
+[dependencies]
+biscotti-core = { path = "../core" }
+chrono = { version = "0.4", features = ["serde"] }
+rmcp = { version = "3", features = ["transport-io"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
+uuid = "1"
+
+[dev-dependencies]
+tempfile = "3"
