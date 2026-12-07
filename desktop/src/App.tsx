@@ -8,6 +8,7 @@ import { Toolbar } from "./components/Toolbar";
 import { meetings as allMeetings, upcomingEvents } from "./data/fixtures";
 import { formatPlaybackTime } from "./lib/format";
 import { loadMeetings } from "./lib/meetings";
+import { startRecording, stopRecording } from "./lib/recording";
 import type { Route } from "./lib/routes";
 import { onShellEvent, setRecordingState } from "./lib/tauri";
 import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
@@ -20,6 +21,7 @@ export default function App() {
     null,
   );
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -55,13 +57,28 @@ export default function App() {
   }, []);
 
   const toggleRecording = useCallback(() => {
-    setRecording((current) => {
-      if (current) return null;
-      const startedAt = Date.now();
-      setNowMs(startedAt);
-      return { startedAt };
-    });
-  }, []);
+    if (recording) {
+      setRecording(null);
+      void stopRecording()
+        .then(() => loadMeetings(allMeetings))
+        .then(setMeetings)
+        .catch((error) => setRecordingError(String(error)));
+      return;
+    }
+    const startedAt = Date.now();
+    setNowMs(startedAt);
+    setRecording({ startedAt });
+    void startRecording()
+      .then((started) => {
+        if (started) {
+          setRecording({ startedAt: Date.parse(started.startedUtc) });
+        }
+      })
+      .catch((error) => {
+        setRecording(null);
+        setRecordingError(String(error));
+      });
+  }, [recording]);
 
   // The tray and the global hotkey ask the frontend to toggle; the frontend
   // reports the resulting state back so the tray label stays in sync.
@@ -137,6 +154,19 @@ export default function App() {
           searchRef={searchRef}
         />
       </header>
+
+      {recordingError ? (
+        <div className="app-banner" role="alert">
+          <span>{recordingError}</span>
+          <button
+            type="button"
+            onClick={() => setRecordingError(null)}
+            aria-label="Dismiss"
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
 
       <div className="shell">
         <Sidebar
