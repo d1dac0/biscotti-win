@@ -42,9 +42,8 @@ jobs:
                   -not [string]::IsNullOrWhiteSpace($env:WINDOWS_SIGNING_PFX_PASSWORD)
           if (-not $sign) {
               Write-Warning "No signing certificate is configured; this release is unsigned."
-              @"
-> **Unsigned build.** No code-signing certificate is configured yet, so Windows SmartScreen may warn about an unknown publisher on first run. The SHA-256 checksum is published next to the ZIP.
-"@ | Set-Content "$env:RUNNER_TEMP\release-warning.md"
+              $warning = "> **Unsigned build.** No code-signing certificate is configured yet, so Windows SmartScreen may warn about an unknown publisher on first run. The SHA-256 checksum is published next to the ZIP."
+              $warning | Set-Content "$env:RUNNER_TEMP\release-warning.md"
               "NOTES_FILE=$env:RUNNER_TEMP\release-warning.md" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           }
           ./tools/package-desktop.ps1 -Version $version -Sign:$sign
