@@ -6,10 +6,11 @@
 
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
+use biscotti_capture::auto_stop::AutoStopState;
 use biscotti_capture::engine::WindowsCaptureEngine;
 use biscotti_capture::session::{DualChannelRecorder, RecordingRequest};
 use biscotti_capture::wav_writer::Sink;
@@ -38,6 +39,8 @@ const LIVE_POLL: std::time::Duration = std::time::Duration::from_millis(700);
 #[derive(Default)]
 pub struct RecorderState {
     active: Mutex<Option<ActiveRecording>>,
+    /// Incremented on every start so stale watcher threads exit.
+    generation: AtomicU64,
 }
 
 struct ActiveRecording {
@@ -97,6 +100,10 @@ pub struct RecordingStatusDto {
     pub silence_warning_active: bool,
     pub silence_warnings: u32,
     pub device_warnings: Vec<String>,
+    /// `waiting`, `monitoring`, `counting-down`, `kept` or `expired`.
+    pub auto_stop_state: String,
+    /// Seconds left in the auto-stop countdown, when counting down.
+    pub auto_stop_remaining_seconds: Option<u64>,
     /// Lines produced by live transcription so far.
     pub live_lines: usize,
 }
@@ -230,6 +237,7 @@ pub fn start_recording(
     if guard.is_some() {
         return Err("A recording is already running.".to_string());
     }
+    let watch_app = app.clone();
 
     let mut meeting = Meeting::new(title.unwrap_or_else(|| "New meeting".to_string()));
     meeting.processing_status = MeetingProcessingStatus::Recording;
@@ -251,9 +259,16 @@ pub fn start_recording(
     let system = EncryptedAudioWriter::create(&dir.join("sys.wav"), &meeting_key, system_channel)
         .map_err(|error| format!("Could not open the system audio file: {error}"))?;
 
+    // The auto-stop preference applies from the first second of the recording.
+    let settings = shell.store.load_settings();
+    let request = RecordingRequest {
+        auto_stop_enabled: settings.auto_stop_enabled,
+        ..RecordingRequest::default()
+    };
+
     let recorder_handle = DualChannelRecorder::start(
         Arc::new(WindowsCaptureEngine::new()),
-        RecordingRequest::default(),
+        request,
         Box::new(EncryptedSink(mic)),
         Box::new(EncryptedSink(system)),
     )
@@ -265,7 +280,6 @@ pub fn start_recording(
 
     // Live transcription is best effort: without a downloaded model the
     // recording still runs and can be transcribed afterwards.
-    let settings = shell.store.load_settings();
     let model = settings
         .whisper_model_id
         .as_deref()
@@ -290,6 +304,9 @@ pub fn start_recording(
         meeting_id: meeting.id,
         live,
     });
+    let generation = recorder.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    drop(guard);
+    spawn_auto_stop_watch(watch_app, generation);
     Ok(RecordingStarted {
         meeting_id: meeting.id.to_string(),
         started_utc: meeting.started_utc.to_rfc3339(),
@@ -302,6 +319,15 @@ pub fn recording_status(recorder: State<RecorderState>) -> Option<RecordingStatu
     let guard = lock(&recorder.active);
     let active = guard.as_ref()?;
     let status = active.recorder.status();
+    let (auto_stop_state, auto_stop_remaining_seconds) = match status.auto_stop {
+        AutoStopState::Waiting => ("waiting", None),
+        AutoStopState::Monitoring => ("monitoring", None),
+        AutoStopState::CountingDown { remaining } => {
+            ("counting-down", Some(remaining.as_secs().max(1)))
+        }
+        AutoStopState::Kept => ("kept", None),
+        AutoStopState::Expired => ("expired", None),
+    };
     Some(RecordingStatusDto {
         elapsed_seconds: status.elapsed.as_secs_f64(),
         mic_bytes: status.microphone.bytes,
@@ -315,6 +341,8 @@ pub fn recording_status(recorder: State<RecorderState>) -> Option<RecordingStatu
             .iter()
             .map(|warning| warning.message().to_string())
             .collect(),
+        auto_stop_state: auto_stop_state.to_string(),
+        auto_stop_remaining_seconds,
         live_lines: active
             .live
             .as_ref()
@@ -329,6 +357,11 @@ pub fn stop_recording(
     recorder: State<RecorderState>,
     shell: State<ShellStore>,
 ) -> Result<RecordingStopped, String> {
+    stop_active(&recorder, &shell)
+}
+
+/// Stops and saves whatever recording is active.
+fn stop_active(recorder: &RecorderState, shell: &ShellStore) -> Result<RecordingStopped, String> {
     let active = lock(&recorder.active)
         .take()
         .ok_or_else(|| "No recording is running.".to_string())?;
@@ -377,6 +410,108 @@ pub fn stop_recording(
         system_bytes: summary.loopback.bytes,
         silence_warnings: summary.silence_warnings,
     })
+}
+
+/// Watches the auto-stop countdown and finishes the recording when it expires.
+fn spawn_auto_stop_watch(app: AppHandle, generation: u64) {
+    let spawned = std::thread::Builder::new()
+        .name("biscotti-auto-stop".to_string())
+        .spawn(move || {
+            let mut revealed = false;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let recorder = app.state::<RecorderState>();
+                if recorder.generation.load(Ordering::SeqCst) != generation {
+                    break;
+                }
+                let state = {
+                    let guard = lock(&recorder.active);
+                    let Some(active) = guard.as_ref() else {
+                        break;
+                    };
+                    active.recorder.status().auto_stop
+                };
+                match state {
+                    AutoStopState::CountingDown { remaining } => {
+                        if !revealed {
+                            revealed = true;
+                            crate::integration::show_main(&app);
+                        }
+                        crate::integration::set_auto_stop_notice(
+                            &app,
+                            Some(remaining.as_secs().max(1)),
+                        );
+                    }
+                    AutoStopState::Expired => {
+                        crate::integration::set_auto_stop_notice(&app, None);
+                        if let Err(error) = finish_expired(&app) {
+                            eprintln!("Biscotti: auto-stop could not finish: {error}");
+                        }
+                        break;
+                    }
+                    _ => {
+                        revealed = false;
+                        crate::integration::set_auto_stop_notice(&app, None);
+                    }
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("Biscotti: auto-stop watcher could not start: {error}");
+    }
+}
+
+/// Stops the recording the countdown expired on and tells the frontend.
+fn finish_expired(app: &AppHandle) -> Result<(), String> {
+    let recorder = app.state::<RecorderState>();
+    let shell = app.state::<ShellStore>();
+    let stopped = stop_active(&recorder, &shell)?;
+    let _ = app.emit(crate::integration::STOPPED_EVENT, stopped);
+    crate::integration::set_recording_state(
+        app.clone(),
+        app.state::<crate::integration::IntegrationState>(),
+        false,
+        false,
+    )
+}
+
+/// Disables the auto-stop countdown for the rest of this recording.
+#[tauri::command]
+pub fn keep_recording(recorder: State<RecorderState>) -> bool {
+    let guard = lock(&recorder.active);
+    match guard.as_ref() {
+        Some(active) => {
+            active.recorder.keep_recording();
+            true
+        }
+        None => false,
+    }
+}
+
+/// Applies the auto-stop preference to a running recording.
+#[tauri::command]
+pub fn set_auto_stop_enabled(recorder: State<RecorderState>, enabled: bool) {
+    if let Some(active) = lock(&recorder.active).as_ref() {
+        active.recorder.set_auto_stop_enabled(enabled);
+    }
+}
+
+/// Tray action: keep the active recording going past the countdown.
+pub fn keep_recording_from_tray(app: &AppHandle) {
+    let recorder = app.state::<RecorderState>();
+    let kept = {
+        let guard = lock(&recorder.active);
+        match guard.as_ref() {
+            Some(active) => {
+                active.recorder.keep_recording();
+                true
+            }
+            None => false,
+        }
+    };
+    if kept {
+        crate::integration::set_auto_stop_notice(app, None);
+    }
 }
 
 /// Registers the recorder state.

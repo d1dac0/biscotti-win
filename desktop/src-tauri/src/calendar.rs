@@ -15,7 +15,7 @@ use biscotti_calendar::providers::{
 use biscotti_calendar::service::CalendarService;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::commands::ShellStore;
 
@@ -202,6 +202,7 @@ pub fn list_calendar_connections() -> Result<Vec<CalendarConnectionDto>, String>
 /// Adds or updates a connection and returns the new list.
 #[tauri::command]
 pub fn save_calendar_connection(
+    app: AppHandle,
     input: CalendarConnectionInput,
 ) -> Result<Vec<CalendarConnectionDto>, String> {
     let store = connection_store();
@@ -212,16 +213,21 @@ pub fn save_calendar_connection(
         None => connections.push(connection),
     }
     store.save(&connections).map_err(|e| e.to_string())?;
+    refresh_tray_later(&app);
     Ok(connections.iter().map(connection_view).collect())
 }
 
 /// Removes a connection and returns the new list.
 #[tauri::command]
-pub fn delete_calendar_connection(id: String) -> Result<Vec<CalendarConnectionDto>, String> {
+pub fn delete_calendar_connection(
+    app: AppHandle,
+    id: String,
+) -> Result<Vec<CalendarConnectionDto>, String> {
     let store = connection_store();
     let mut connections = store.load().map_err(|e| e.to_string())?;
     connections.retain(|connection| connection.id != id);
     store.save(&connections).map_err(|e| e.to_string())?;
+    refresh_tray_later(&app);
     Ok(connections.iter().map(connection_view).collect())
 }
 
@@ -230,6 +236,14 @@ pub fn delete_calendar_connection(id: String) -> Result<Vec<CalendarConnectionDt
 pub fn upcoming_events(
     shell: State<ShellStore>,
     calendar: State<CalendarState>,
+) -> Result<UpcomingEventsDto, String> {
+    upcoming(&shell, &calendar)
+}
+
+/// The upcoming query shared by the UI command and the tray refresher.
+pub fn upcoming(
+    shell: &ShellStore,
+    calendar: &CalendarState,
 ) -> Result<UpcomingEventsDto, String> {
     let settings = shell.store.load_settings();
     let connections = connection_store().load().map_err(|e| e.to_string())?;
@@ -270,6 +284,74 @@ pub fn upcoming_events(
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(CalendarState::default());
     Ok(())
+}
+
+/// Refreshes calendar sources for the tray.
+pub fn refresh_for_tray(app: &AppHandle) -> Result<(), String> {
+    let shell = app.state::<ShellStore>();
+    let calendar = app.state::<CalendarState>();
+    upcoming(&shell, &calendar).map(|_| ())
+}
+
+/// Refreshes the tray offers in the background after a connection change.
+pub fn refresh_tray_later(app: &AppHandle) {
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        if let Err(error) = refresh_for_tray(&handle) {
+            eprintln!("Biscotti: calendar tray refresh failed: {error}");
+        }
+        crate::integration::refresh_tray(&handle);
+    });
+}
+
+/// Upcoming events the tray offers, respecting the tray preference.
+pub fn tray_offers(app: &AppHandle) -> Vec<crate::integration::TrayOffer> {
+    let shell = app.state::<ShellStore>();
+    if !shell.store.load_settings().calendar_tray_navigation {
+        return Vec::new();
+    }
+    let calendar = app.state::<CalendarState>();
+    let now = Utc::now();
+    tray_offers_from(
+        calendar.service.upcoming(now),
+        now,
+        crate::integration::TRAY_EVENT_HORIZON_HOURS,
+        crate::integration::TRAY_EVENT_LIMIT,
+    )
+}
+
+/// Filters and labels upcoming events for the tray menu.
+fn tray_offers_from(
+    events: Vec<CalendarMeeting>,
+    now: chrono::DateTime<Utc>,
+    horizon_hours: i64,
+    limit: usize,
+) -> Vec<crate::integration::TrayOffer> {
+    let horizon = now + chrono::Duration::hours(horizon_hours);
+    events
+        .into_iter()
+        .filter(|event| !event.is_all_day && event.ends_at >= now && event.starts_at <= horizon)
+        .take(limit)
+        .map(|event| crate::integration::TrayOffer {
+            id: event.event_id,
+            label: format!(
+                "{} · {}",
+                event.starts_at.with_timezone(&chrono::Local).format("%H:%M"),
+                truncate(&event.title, 34)
+            ),
+            title: event.title,
+        })
+        .collect()
+}
+
+fn truncate(value: &str, max_chars: usize) -> String {
+    let mut chars = value.chars();
+    let head: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
 }
 
 #[cfg(test)]
@@ -367,5 +449,68 @@ mod tests {
             .conference_url
             .unwrap()
             .starts_with("https://meet.google.com/"));
+    }
+
+    fn tray_meeting(
+        now: chrono::DateTime<Utc>,
+        title: &str,
+        start_minutes: i64,
+        all_day: bool,
+    ) -> CalendarMeeting {
+        CalendarMeeting {
+            event_id: title.into(),
+            title: title.into(),
+            starts_at: now + Duration::minutes(start_minutes),
+            ends_at: now + Duration::minutes(start_minutes + 30),
+            attendees: vec!["Maya Chen".into()],
+            description: None,
+            location: None,
+            calendar_id: "c".into(),
+            calendar_title: "Work".into(),
+            url: None,
+            is_all_day: all_day,
+            total_attendees: Some(2),
+        }
+    }
+
+    #[test]
+    fn tray_offers_keep_imminent_timed_events() {
+        let now = chrono::DateTime::parse_from_rfc3339("2026-12-07T15:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let offers = tray_offers_from(
+            vec![
+                tray_meeting(now, "In progress", -5, false),
+                tray_meeting(now, "Soon", 30, false),
+                tray_meeting(now, "All day", 60, true),
+                tray_meeting(now, "Tomorrow", 13 * 60, false),
+            ],
+            now,
+            12,
+            3,
+        );
+        let titles: Vec<&str> = offers.iter().map(|offer| offer.title.as_str()).collect();
+        assert_eq!(titles, vec!["In progress", "Soon"]);
+        assert!(offers[0].label.contains("In progress"));
+        assert_eq!(offers[0].id, "In progress");
+    }
+
+    #[test]
+    fn tray_offers_respect_the_limit_and_shorten_titles() {
+        let now = Utc::now();
+        let offers = tray_offers_from(
+            vec![
+                tray_meeting(now, "A", 1, false),
+                tray_meeting(now, "B", 2, false),
+                tray_meeting(now, "C", 3, false),
+                tray_meeting(now, "D", 4, false),
+            ],
+            now,
+            12,
+            3,
+        );
+        assert_eq!(offers.len(), 3);
+        assert_eq!(truncate("a very long meeting title", 6), "a very…");
+        assert_eq!(truncate("short", 10), "short");
     }
 }
