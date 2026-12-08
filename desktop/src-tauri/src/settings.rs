@@ -124,7 +124,7 @@ pub async fn download_model(app: AppHandle, id: String) -> Result<ModelDto, Stri
 }
 
 /// The local Ollama server's readiness for the selected model.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn check_ollama(shell: State<ShellStore>) -> OllamaDto {
     let settings = shell.store.load_settings();
     let selected = settings
