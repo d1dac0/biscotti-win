@@ -41,9 +41,9 @@ be tested with `FakeEngine` and no audio hardware.
 
 Implemented: device enumeration and default resolution, mic + loopback streams,
 anti-alias resampling, ring buffers, gap/start-offset tracking, RMS and 30 s
-silence warnings, device-change warnings, WAV sink, dual-channel recorder with
-start/stop/status, a first-run access probe (`access::probe`), and a manual
-probe example.
+silence warnings, a 30 s auto-stop countdown after five quiet minutes, device-
+change warnings, WAV sink, dual-channel recorder with start/stop/status, a
+first-run access probe (`access::probe`), and a manual probe example.
 
 The access probe opens both default channels briefly. A denied Windows
 microphone permission surfaces there as an open error (`E_ACCESSDENIED`), not
