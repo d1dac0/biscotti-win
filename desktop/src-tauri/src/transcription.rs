@@ -8,6 +8,7 @@ use std::path::Path;
 
 use biscotti_core::models::{Transcript, TranscriptSegment};
 use biscotti_core::EncryptedAudioReader;
+use biscotti_transcription::diarization::{assign_speaker_keys, AcousticEmbedder};
 use biscotti_transcription::engine::{TranscribeOptions, Transcriber};
 use biscotti_transcription::live::{AudioWindowSource, LiveChannel, LiveWorker};
 use biscotti_transcription::models::{ModelStore, WhisperModel};
@@ -139,9 +140,21 @@ pub fn to_core_segments(lines: Vec<TranscriptLine>) -> Vec<TranscriptSegment> {
             text: line.text,
             start_seconds: line.start_seconds,
             end_seconds: line.end_seconds,
-            ..TranscriptSegment::default()
+            speaker_key: line.speaker_key,
         })
         .collect()
+}
+
+/// Reads a saved encrypted channel as 16 kHz mono 16-bit samples.
+fn read_pcm_i16(path: &Path) -> Vec<i16> {
+    match EncryptedAudioReader::open(path) {
+        Ok(reader) => reader
+            .pcm()
+            .chunks_exact(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .collect(),
+        Err(_) => Vec::new(),
+    }
 }
 
 /// Transcribes a saved meeting from its encrypted audio and saves the result.
@@ -173,7 +186,15 @@ pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transc
         initial_prompt: build_initial_prompt(settings.local_vocabulary.as_deref()),
         ..TranscribeOptions::default()
     };
-    let lines = drain(engine, mic, system, options).map_err(|e| e.to_string())?;
+    let mut lines = drain(engine, mic, system, options).map_err(|e| e.to_string())?;
+    // Diarize the system channel against its saved audio; mic lines stay You.
+    let system_pcm = read_pcm_i16(&dir.join("sys.wav"));
+    assign_speaker_keys(
+        &mut lines,
+        &system_pcm,
+        biscotti_transcription::wav::SAMPLE_RATE,
+        &AcousticEmbedder,
+    );
     let duration = lines
         .iter()
         .map(|line| line.end_seconds)
@@ -270,6 +291,24 @@ mod tests {
         .unwrap();
         // Two seconds fit in one 30-second window; the fake answers once.
         assert_eq!(lines.len(), 1);
+    }
+
+    #[test]
+    fn saved_audio_reads_back_as_pcm16() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sys.wav");
+        write_channel(&path, &[1, 0, 255, 255, 0, 128]);
+        assert_eq!(read_pcm_i16(&path), vec![1, -1, -32768]);
+        assert!(read_pcm_i16(&dir.path().join("missing.wav")).is_empty());
+    }
+
+    #[test]
+    fn segments_keep_their_speaker_keys() {
+        let mut line = TranscriptLine::new("Speaker 1", "hello", 0.0, 1.0);
+        line.speaker_key = Some("system-1".to_string());
+        let segments = to_core_segments(vec![line]);
+        assert_eq!(segments[0].speaker_key.as_deref(), Some("system-1"));
+        assert_eq!(segments[0].speaker, "Speaker 1");
     }
 
     #[test]

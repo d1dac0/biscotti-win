@@ -191,6 +191,33 @@ export async function deleteMeetings(ids: string[]): Promise<string[]> {
   if (!inTauri()) return [];
   return invokeCommand<string[]>("delete_meetings", { ids });
 }
+
+/** One speaker group in a meeting's transcript. */
+export type SpeakerRow = {
+  key: string | null;
+  label: string;
+  lines: number;
+};
+
+/** Speaker groups in a saved meeting. */
+export async function listSpeakers(id: string): Promise<SpeakerRow[]> {
+  return invokeCommand<SpeakerRow[]>("list_speakers", { id });
+}
+
+/** Renames one speaker group; resolves to the updated groups. */
+export async function renameSpeaker(
+  id: string,
+  key: string | null,
+  label: string,
+  name: string,
+): Promise<SpeakerRow[]> {
+  return invokeCommand<SpeakerRow[]>("rename_speaker", {
+    id,
+    key,
+    label,
+    name,
+  });
+}
 export type ImportedDto = { meeting: MeetingRowDto; sourceSeconds: number };
 
 /** Imports an audio file (WAV/MP3/M4A) as a new meeting. */

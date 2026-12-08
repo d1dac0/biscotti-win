@@ -4,7 +4,7 @@
 //! `%LOCALAPPDATA%\BiscottiWin` instead of fixtures. The DTOs are camelCase
 //! for the frontend; the on-disk models stay PascalCase.
 
-use biscotti_core::models::Meeting;
+use biscotti_core::models::{Meeting, TranscriptSegment};
 use biscotti_core::Store;
 use serde::Serialize;
 use tauri::{App, Manager, State};
@@ -197,9 +197,7 @@ pub fn delete_meetings(state: State<ShellStore>, ids: Vec<String>) -> Result<Vec
 pub struct TagSummaryDto {
     pub name: String,
     pub count: usize,
-}
-
-/// Adds a tag to a meeting and returns the meeting's tags.
+}/// Adds a tag to a meeting and returns the meeting's tags.
 #[tauri::command]
 pub fn add_meeting_tag(
     state: State<ShellStore>,
@@ -250,6 +248,93 @@ pub fn list_tags(state: State<ShellStore>) -> Result<Vec<TagSummaryDto>, String>
             count: tag.count,
         })
         .collect())
+}
+
+/// One speaker group in a meeting's transcript.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerRow {
+    /// Stable key when diarization ran; `None` for legacy gap labels.
+    pub key: Option<String>,
+    /// Current display label.
+    pub label: String,
+    /// Number of transcript lines.
+    pub lines: usize,
+}
+
+/// Groups transcript lines by stable key, or by label for legacy lines.
+pub fn speaker_rows(transcript: &[TranscriptSegment]) -> Vec<SpeakerRow> {
+    let mut rows: Vec<SpeakerRow> = Vec::new();
+    for line in transcript {
+        let key = line.speaker_key.clone();
+        let existing = rows.iter().position(|row| match (&row.key, &key) {
+            (Some(group), Some(line_key)) => group == line_key,
+            (None, None) => row.label == line.speaker,
+            _ => false,
+        });
+        match existing {
+            Some(index) => rows[index].lines += 1,
+            None => rows.push(SpeakerRow {
+                key,
+                label: line.speaker.clone(),
+                lines: 1,
+            }),
+        }
+    }
+    rows
+}
+
+/// Renames every line of one group; other groups keep their labels.
+pub fn rename_group(
+    transcript: &mut [TranscriptSegment],
+    key: Option<&str>,
+    label: &str,
+    name: &str,
+) {
+    for line in transcript {
+        let matches = match (key, line.speaker_key.as_deref()) {
+            (Some(group), Some(line_key)) => group == line_key,
+            (None, None) => line.speaker == label,
+            _ => false,
+        };
+        if matches {
+            line.speaker = name.to_string();
+        }
+    }
+}
+
+fn parse_meeting_id(id: &str) -> Result<uuid::Uuid, String> {
+    uuid::Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())
+}
+
+/// Speaker groups in a saved meeting.
+#[tauri::command]
+pub fn list_speakers(state: State<ShellStore>, id: String) -> Result<Vec<SpeakerRow>, String> {
+    let meeting = state
+        .store
+        .load(parse_meeting_id(&id)?)
+        .map_err(|error| error.to_string())?;
+    Ok(speaker_rows(&meeting.transcript.0))
+}
+
+/// Renames one speaker group across its transcript lines and saves.
+#[tauri::command]
+pub fn rename_speaker(
+    state: State<ShellStore>,
+    id: String,
+    key: Option<String>,
+    label: String,
+    name: String,
+) -> Result<Vec<SpeakerRow>, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Enter a speaker name.".to_string());
+    }
+    let uuid = parse_meeting_id(&id)?;
+    let mut meeting = state.store.load(uuid).map_err(|error| error.to_string())?;
+    rename_group(&mut meeting.transcript.0, key.as_deref(), &label, name);
+    state.store.save(&meeting).map_err(|error| error.to_string())?;
+    Ok(speaker_rows(&meeting.transcript.0))
 }
 /// Registers the store used by the commands.
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
@@ -387,6 +472,66 @@ mod tests {
         assert!(tags.iter().all(|tag| tag.count == 1));
         store.remove_tag(meeting.id, "urgent").unwrap();
         assert_eq!(store.load(meeting.id).unwrap().tags, vec!["client"]);
+    }
+
+    #[test]
+    fn speaker_rows_group_by_key_and_fall_back_to_labels() {
+        let transcript = vec![
+            TranscriptSegment {
+                speaker: "Speaker 1".into(),
+                speaker_key: Some("system-1".into()),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Speaker 1".into(),
+                speaker_key: Some("system-1".into()),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Speaker 2".into(),
+                speaker_key: Some("system-2".into()),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Legacy".into(),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Legacy".into(),
+                ..Default::default()
+            },
+        ];
+        let rows = speaker_rows(&transcript);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].lines, 2);
+        assert_eq!(rows[1].key.as_deref(), Some("system-2"));
+        assert_eq!(rows[2].key, None);
+        assert_eq!(rows[2].lines, 2);
+    }
+
+    #[test]
+    fn renaming_one_group_leaves_the_others() {
+        let mut transcript = vec![
+            TranscriptSegment {
+                speaker: "Speaker 1".into(),
+                speaker_key: Some("system-1".into()),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Speaker 2".into(),
+                speaker_key: Some("system-2".into()),
+                ..Default::default()
+            },
+            TranscriptSegment {
+                speaker: "Speaker 1".into(),
+                speaker_key: Some("system-1".into()),
+                ..Default::default()
+            },
+        ];
+        rename_group(&mut transcript, Some("system-1"), "Speaker 1", "Maya");
+        assert_eq!(transcript[0].speaker, "Maya");
+        assert_eq!(transcript[1].speaker, "Speaker 2");
+        assert_eq!(transcript[2].speaker, "Maya");
     }
 
     #[test]

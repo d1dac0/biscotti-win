@@ -6,23 +6,31 @@ import {
   addMeetingTag,
   askMeeting,
   exportMeetingMarkdown,
+  listSpeakers,
   loadMeetingDetail,
   removeMeetingTag,
+  renameSpeaker,
   summarizeMeeting,
   transcribeMeeting,
   type MeetingDetailDto,
   type NoteDto,
+  type SpeakerRow,
   type TranscriptLineDto,
 } from "../lib/meetings";
 import { inTauri } from "../lib/tauri";
 import { MeetingAudioPlayer, type AudioChannel } from "../lib/audio";
 import { AvatarCluster } from "./Avatar";
 
-type Tab = "transcript" | "summary" | "notes";
+type Tab = "transcript" | "summary" | "notes" | "speakers";
 
 type MeetingDetailProps = {
   meeting: Meeting;
 };
+
+/** Stable identity for a speaker group row. */
+function speakerId(row: SpeakerRow): string {
+  return row.key ?? `label:${row.label}`;
+}
 
 function timed(seconds: number): string {
   return formatPlaybackTime(Math.max(0, seconds));
@@ -80,6 +88,10 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [speakers, setSpeakers] = useState<SpeakerRow[]>([]);
+  const [speakerDrafts, setSpeakerDrafts] = useState<Record<string, string>>(
+    {},
+  );
   const playerRef = useRef<MeetingAudioPlayer | null>(null);
   if (playerRef.current === null) playerRef.current = new MeetingAudioPlayer();
 
@@ -164,9 +176,24 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
+    setSpeakers([]);
+    setSpeakerDrafts({});
     void loadMeetingDetail(meeting.id).then((loaded) => {
       if (!cancelled) setDetail(loaded);
     });
+    if (inTauri()) {
+      void listSpeakers(meeting.id)
+        .then((rows) => {
+          if (cancelled) return;
+          setSpeakers(rows);
+          setSpeakerDrafts(
+            Object.fromEntries(rows.map((row) => [speakerId(row), row.label])),
+          );
+        })
+        .catch(() => {
+          // A meeting with no transcript simply has no speaker groups.
+        });
+    }
     return () => {
       cancelled = true;
     };
@@ -213,6 +240,27 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const timestampedNotes = detail?.timestampedNotes ?? [];
   const attendees = detail?.calendarAttendees ?? [];
 
+  const saveSpeaker = async (row: SpeakerRow) => {
+    const name = (speakerDrafts[speakerId(row)] ?? "").trim();
+    if (!name || name === row.label) return;
+    setTranscribeError(null);
+    try {
+      const rows = await renameSpeaker(
+        meeting.id,
+        row.key,
+        row.label,
+        name,
+      );
+      setSpeakers(rows);
+      setSpeakerDrafts(
+        Object.fromEntries(rows.map((entry) => [speakerId(entry), entry.label])),
+      );
+      setDetail(await loadMeetingDetail(meeting.id));
+    } catch (error) {
+      setTranscribeError(String(error));
+    }
+  };
+
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "transcript", label: "Transcript", count: transcript.length },
     {
@@ -225,6 +273,7 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       label: "Notes",
       count: timestampedNotes.length + (notes ? 1 : 0),
     },
+    { id: "speakers", label: "Speakers", count: speakers.length },
   ];
 
   return (
@@ -419,6 +468,47 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                 </>
               ) : null}
             </>
+          )
+        ) : tab === "speakers" ? (
+          speakers.length === 0 ? (
+            <div className="empty-list">
+              No speaker groups yet. Transcribe the meeting first.
+            </div>
+          ) : (
+            <div className="speaker-list">
+              {speakers.map((row) => (
+                <div className="speaker-row" key={speakerId(row)}>
+                  <div className="speaker-row-main">
+                    <span className="speaker-row-label">{row.label}</span>
+                    <span className="speaker-row-meta">
+                      {row.lines} {row.lines === 1 ? "line" : "lines"}
+                      {row.key ? ` · ${row.key}` : " · legacy label"}
+                    </span>
+                  </div>
+                  <input
+                    className="speaker-input"
+                    aria-label={`Rename ${row.label}`}
+                    value={speakerDrafts[speakerId(row)] ?? ""}
+                    onChange={(event) =>
+                      setSpeakerDrafts((drafts) => ({
+                        ...drafts,
+                        [speakerId(row)]: event.target.value,
+                      }))
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") void saveSpeaker(row);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!inTauri()}
+                    onClick={() => void saveSpeaker(row)}
+                  >
+                    Save
+                  </button>
+                </div>
+              ))}
+            </div>
           )
         ) : notes === null && timestampedNotes.length === 0 ? (
           <div className="empty-list">No notes for this meeting.</div>

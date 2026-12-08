@@ -17,6 +17,8 @@ pub struct TranscriptLine {
     pub end_seconds: f64,
     /// Word-level timings when available; empty otherwise.
     pub words: Vec<TranscriptWord>,
+    /// Stable speaker key (`mic`, `system-1`, ...) once diarization ran.
+    pub speaker_key: Option<String>,
 }
 
 impl TranscriptLine {
@@ -32,6 +34,7 @@ impl TranscriptLine {
             start_seconds,
             end_seconds,
             words: Vec::new(),
+            speaker_key: None,
         }
     }
 
