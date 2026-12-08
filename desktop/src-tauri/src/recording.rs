@@ -23,6 +23,7 @@ use biscotti_transcription::models::{ModelStore, WhisperModel};
 use biscotti_transcription::prompt::build_initial_prompt;
 use biscotti_transcription::transcript::TranscriptLine;
 use biscotti_transcription::whisper_engine::WhisperEngine;
+use biscotti_transcription::WhisperRuntime;
 use chrono::Utc;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -147,6 +148,7 @@ fn spawn_live(
     app: AppHandle,
     dir: PathBuf,
     model_path: PathBuf,
+    runtime: WhisperRuntime,
     options: TranscribeOptions,
 ) -> LiveHandle {
     let stop = Arc::new(AtomicBool::new(false));
@@ -160,6 +162,7 @@ fn spawn_live(
                 &app,
                 &dir,
                 &model_path,
+                runtime,
                 options,
                 &thread_stop,
                 &thread_lines,
@@ -176,11 +179,13 @@ fn run_live(
     app: &AppHandle,
     dir: &std::path::Path,
     model_path: &std::path::Path,
+    runtime: WhisperRuntime,
     options: TranscribeOptions,
     stop: &AtomicBool,
     lines: &Mutex<Vec<TranscriptLine>>,
 ) -> Result<(), String> {
-    let engine = WhisperEngine::load(model_path).map_err(|error| error.to_string())?;
+    let engine =
+        WhisperEngine::load_with_runtime(model_path, runtime).map_err(|error| error.to_string())?;
     let mic = EncryptedWindowSource::open(&dir.join("mic.wav"))?;
     let system = EncryptedWindowSource::open(&dir.join("sys.wav"))?;
     let worker = LiveWorker::new(
@@ -296,6 +301,7 @@ pub fn start_recording(
             app,
             dir,
             models.model_path(model),
+            WhisperRuntime::from_setting(settings.whisper_runtime.as_deref()),
             TranscribeOptions {
                 language: None,
                 initial_prompt: build_initial_prompt(settings.local_vocabulary.as_deref()),
