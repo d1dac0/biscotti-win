@@ -29,6 +29,7 @@ import {
   exportMeetingsCsv,
   importMeetingsCsv,
   previewMeetingsCsv,
+  setSpeakerMemoryEnabled,
   type ImportPreviewDto,
 } from "../lib/meetings";
 import { BrandMark } from "./BrandMark";
@@ -356,6 +357,30 @@ export function Settings() {
                   <span>
                     Stop after 5 minutes of system-audio silence, with a 30 s
                     countdown
+                  </span>
+                </label>
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Speaker memory</span>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(appSettings?.SpeakerMemoryEnabled ?? false)}
+                    disabled={!appSettings}
+                    onChange={(event) => {
+                      const enabled = event.target.checked;
+                      void setSpeakerMemoryEnabled(enabled).then((value) =>
+                        setAppSettings((current) =>
+                          current
+                            ? { ...current, SpeakerMemoryEnabled: value }
+                            : current,
+                        ),
+                      );
+                    }}
+                  />
+                  <span>
+                    Remember named speakers between meetings. Voices are kept
+                    in a protected file on this PC; turning this off deletes it.
                   </span>
                 </label>
               </div>

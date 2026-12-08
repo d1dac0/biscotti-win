@@ -197,11 +197,19 @@ export type SpeakerRow = {
   key: string | null;
   label: string;
   lines: number;
+  suggestion: string | null;
 };
 
-/** Speaker groups in a saved meeting. */
-export async function listSpeakers(id: string): Promise<SpeakerRow[]> {
-  return invokeCommand<SpeakerRow[]>("list_speakers", { id });
+/** The Speakers tab payload. */
+export type SpeakersDto = {
+  rows: SpeakerRow[];
+  memoryEnabled: boolean;
+  remembered: string[];
+};
+
+/** Speaker groups in a saved meeting, with remembered-name suggestions. */
+export async function listSpeakers(id: string): Promise<SpeakersDto> {
+  return invokeCommand<SpeakersDto>("list_speakers", { id });
 }
 
 /** Renames one speaker group; resolves to the updated groups. */
@@ -210,13 +218,37 @@ export async function renameSpeaker(
   key: string | null,
   label: string,
   name: string,
-): Promise<SpeakerRow[]> {
-  return invokeCommand<SpeakerRow[]>("rename_speaker", {
+): Promise<SpeakersDto> {
+  return invokeCommand<SpeakersDto>("rename_speaker", {
     id,
     key,
     label,
     name,
   });
+}
+
+/** Stores a group's voice samples under its current label. */
+export async function rememberSpeaker(
+  id: string,
+  key: string | null,
+  label: string,
+): Promise<SpeakersDto> {
+  return invokeCommand<SpeakersDto>("remember_speaker", { id, key, label });
+}
+
+/** Removes a remembered person and all their voice samples. */
+export async function forgetSpeaker(
+  id: string,
+  name: string,
+): Promise<SpeakersDto> {
+  return invokeCommand<SpeakersDto>("forget_speaker", { id, name });
+}
+
+/** Turns speaker memory on or off; turning it off clears the store. */
+export async function setSpeakerMemoryEnabled(
+  enabled: boolean,
+): Promise<boolean> {
+  return invokeCommand<boolean>("set_speaker_memory_enabled", { enabled });
 }
 export type ImportedDto = { meeting: MeetingRowDto; sourceSeconds: number };
 
