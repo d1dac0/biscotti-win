@@ -11,7 +11,12 @@ import { formatPlaybackTime } from "./lib/format";
 import { loadUpcomingEvents, toUpcomingEvent } from "./lib/calendar";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { deleteMeetings, importAudio, loadMeetings } from "./lib/meetings";
-import { startRecording, stopRecording } from "./lib/recording";
+import {
+  keepRecording,
+  startRecording,
+  stopRecording,
+  type RecordingStopped,
+} from "./lib/recording";
 import type { Route } from "./lib/routes";
 import { onShellEvent, inTauri, setRecordingState } from "./lib/tauri";
 import { applyTheme, forcedTheme, systemTheme } from "./lib/theme";
@@ -26,6 +31,9 @@ export default function App() {
   );
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [autoStopRemaining, setAutoStopRemaining] = useState<number | null>(
+    null,
+  );
   const [liveLines, setLiveLines] = useState(0);
   const [onboarded, setOnboarded] = useState(isOnboarded);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -92,19 +100,11 @@ export default function App() {
     return () => media.removeEventListener("change", onChange);
   }, []);
 
-  const toggleRecording = useCallback(() => {
-    if (recording) {
-      setRecording(null);
-      void stopRecording()
-        .then(() => loadMeetings(allMeetings))
-        .then(setMeetings)
-        .catch((error) => setRecordingError(String(error)));
-      return;
-    }
+  const beginRecording = useCallback((title?: string) => {
     const startedAt = Date.now();
     setNowMs(startedAt);
     setRecording({ startedAt });
-    void startRecording()
+    void startRecording(title)
       .then((started) => {
         if (started) {
           setRecording({ startedAt: Date.parse(started.startedUtc) });
@@ -114,7 +114,20 @@ export default function App() {
         setRecording(null);
         setRecordingError(String(error));
       });
-  }, [recording]);
+  }, []);
+
+  const toggleRecording = useCallback(() => {
+    if (recording) {
+      setRecording(null);
+      setAutoStopRemaining(null);
+      void stopRecording()
+        .then(() => loadMeetings(allMeetings))
+        .then(setMeetings)
+        .catch((error) => setRecordingError(String(error)));
+      return;
+    }
+    beginRecording();
+  }, [recording, beginRecording]);
 
   // The tray and the global hotkey ask the frontend to toggle; the frontend
   // reports the resulting state back so the tray label stays in sync.
@@ -131,8 +144,33 @@ export default function App() {
       "transcription://line",
       () => setLiveLines((count) => count + 1),
     ).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<number | null>(
+      "recording://auto-stop",
+      setAutoStopRemaining,
+    ).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<{ title: string }>("recording://start", (offer) => {
+      if (recording) return;
+      beginRecording(offer.title);
+    }).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<{ id: string; title: string }>(
+      "calendar://offer",
+      (offer) => {
+        if (recording) return;
+        // Re-resolve the occurrence before starting, like the .NET tray.
+        void loadUpcomingEvents().then((result) => {
+          if (!result.events.some((event) => event.id === offer.id)) return;
+          setUpcoming(result.events.map(toUpcomingEvent));
+          beginRecording(offer.title);
+        });
+      },
+    ).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<RecordingStopped>("recording://stopped", () => {
+      setRecording(null);
+      setAutoStopRemaining(null);
+      void loadMeetings(allMeetings).then(setMeetings);
+    }).then((unlisten) => unlisteners.push(unlisten));
     return () => unlisteners.forEach((unlisten) => unlisten());
-  }, [toggleRecording]);
+  }, [toggleRecording, beginRecording, recording]);
 
   useEffect(() => {
     if (firstRecordingSync.current) {
@@ -198,6 +236,38 @@ export default function App() {
           searchRef={searchRef}
         />
       </header>
+
+      {autoStopRemaining !== null ? (
+        <div className="auto-stop-card" role="alert">
+          <div className="auto-stop-copy">
+            <span className="auto-stop-title">
+              Stopping in {autoStopRemaining} s
+            </span>
+            <span className="auto-stop-detail">
+              System audio has been quiet for 5 minutes. Keep recording turns
+              auto-stop off for this meeting.
+            </span>
+          </div>
+          <div className="auto-stop-actions">
+            <button
+              type="button"
+              className="auto-stop-keep"
+              onClick={() =>
+                void keepRecording().then(() => setAutoStopRemaining(null))
+              }
+            >
+              Keep recording
+            </button>
+            <button
+              type="button"
+              className="auto-stop-stop"
+              onClick={toggleRecording}
+            >
+              Stop now
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {recordingError ? (
         <div className="app-banner" role="alert">

@@ -22,6 +22,8 @@ export type RecordingStatus = {
   silenceWarningActive: boolean;
   silenceWarnings: number;
   deviceWarnings: string[];
+  autoStopState: string;
+  autoStopRemainingSeconds: number | null;
 };
 
 /**
@@ -49,4 +51,16 @@ export async function stopRecording(): Promise<RecordingStopped | null> {
 export async function recordingStatus(): Promise<RecordingStatus | null> {
   if (!inTauri()) return null;
   return invokeCommand<RecordingStatus | null>("recording_status");
+}
+
+/** Keeps the current recording going past the auto-stop countdown. */
+export async function keepRecording(): Promise<boolean> {
+  if (!inTauri()) return false;
+  return invokeCommand<boolean>("keep_recording");
+}
+
+/** Applies the auto-stop preference to a running recording. */
+export async function setAutoStopEnabled(enabled: boolean): Promise<void> {
+  if (!inTauri()) return;
+  await invokeCommand("set_auto_stop_enabled", { enabled });
 }

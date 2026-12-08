@@ -19,6 +19,12 @@ import {
   saveCalendarConnection,
   type CalendarConnectionDto,
 } from "../lib/calendar";
+import { setAutoStopEnabled } from "../lib/recording";
+import {
+  checkForUpdates,
+  openReleasesPage,
+  type UpdateCheck,
+} from "../lib/update";
 import {
   exportMeetingsCsv,
   importMeetingsCsv,
@@ -52,6 +58,8 @@ export function Settings() {
   const [appSettings, setAppSettings] = useState<AppSettingsJson | null>(null);
   const [vocabulary, setVocabulary] = useState("");
   const [vocabularySaved, setVocabularySaved] = useState(false);
+  const [update, setUpdate] = useState<UpdateCheck | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -215,6 +223,18 @@ export function Settings() {
     }
   };
 
+  const checkUpdates = async () => {
+    setCheckingUpdate(true);
+    setError(null);
+    try {
+      setUpdate(await checkForUpdates());
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
   return (
     <div className="scroll">
       <div className="home">
@@ -316,6 +336,52 @@ export function Settings() {
                         </option>
                       ))}
                     </select>
+                  </div>
+                ) : null}
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Auto-stop</span>
+                <label className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(appSettings?.AutoStopEnabled ?? true)}
+                    disabled={!appSettings}
+                    onChange={(event) => {
+                      const enabled = event.target.checked;
+                      void updateSettings({ AutoStopEnabled: enabled }).then(
+                        () => setAutoStopEnabled(enabled),
+                      );
+                    }}
+                  />
+                  <span>
+                    Stop after 5 minutes of system-audio silence, with a 30 s
+                    countdown
+                  </span>
+                </label>
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Updates</span>
+                <div className="settings-model">
+                  <span className="settings-model-name">
+                    {update?.message ?? "Check whether a newer release exists."}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!inTauri() || checkingUpdate}
+                    onClick={() => void checkUpdates()}
+                  >
+                    {checkingUpdate ? "Checking…" : "Check for updates"}
+                  </button>
+                </div>
+                {update?.available ? (
+                  <div className="settings-model">
+                    <span className="settings-model-name">{update.latest}</span>
+                    <button
+                      type="button"
+                      onClick={() => void openReleasesPage()}
+                    >
+                      Open releases
+                    </button>
                   </div>
                 ) : null}
               </div>
