@@ -126,6 +126,7 @@ impl Transcriber for WhisperEngine {
                 start_seconds: start,
                 end_seconds: end,
                 words,
+                speaker_key: None,
             });
         }
         Ok(lines)
