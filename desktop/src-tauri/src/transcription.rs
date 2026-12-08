@@ -146,7 +146,7 @@ pub fn to_core_segments(lines: Vec<TranscriptLine>) -> Vec<TranscriptSegment> {
 }
 
 /// Reads a saved encrypted channel as 16 kHz mono 16-bit samples.
-fn read_pcm_i16(path: &Path) -> Vec<i16> {
+pub(crate) fn read_pcm_i16(path: &Path) -> Vec<i16> {
     match EncryptedAudioReader::open(path) {
         Ok(reader) => reader
             .pcm()
