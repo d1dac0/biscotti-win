@@ -16,9 +16,11 @@ the download action is also the repair path. Live transcription keeps the
 existing design: serial, non-overlapping 30-second windows per channel, with
 timestamps offset by window position.
 
-CPU is the default build. CUDA is the `cuda` feature of this crate; the runtime
-download/activation logic of the .NET app is not ported yet and the caller must
-fall back to CPU when the CUDA build is unavailable.
+CPU is the default build. CUDA is the `cuda` feature of this crate (exposed as
+the shell's `cuda` feature), so a GPU build needs the CUDA toolkit at build
+time rather than the .NET app's runtime download. The saved `WhisperRuntime`
+setting picks `auto`, `cpu` or `gpu` when the context loads; a GPU load that
+fails falls back to the CPU and logs why.
 
 ## Alternatives
 
@@ -47,5 +49,6 @@ Implemented: model catalog and store, resumable downloads with progress,
 WAV window handling, transcript merge/offset, live window worker, diarization
 hook, whisper.cpp engine with CPU and optional word timestamps.
 
-Deferred: acoustic diarization models, CUDA runtime download and activation,
-speaker-memory matching, and the Tauri command surface.
+Deferred: acoustic diarization models, CUDA runtime download (the toolkit is a
+build-time dependency in the Rust app), speaker-memory matching, and the Tauri
+command surface.
