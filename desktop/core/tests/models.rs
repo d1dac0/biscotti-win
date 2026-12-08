@@ -102,6 +102,7 @@ fn capture_status_is_camel_case_for_ipc() {
 fn settings_defaults_match_the_dotnet_app() {
     let settings = AppSettings::default();
     assert!(settings.auto_stop_enabled);
+    assert!(!settings.speaker_memory_enabled);
     assert_eq!(settings.whisper_model_id.as_deref(), Some("large-v3-turbo"));
     assert_eq!(settings.ollama_model.as_deref(), Some("gemma3:4b"));
     assert_eq!(settings.summary_length, "standard");

@@ -14,6 +14,7 @@ mod meeting_watch;
 mod playback;
 mod recording;
 mod settings;
+mod speaker_memory;
 mod summaries;
 mod transcription;
 mod transfer;
@@ -45,8 +46,11 @@ pub fn run() {
             commands::add_meeting_tag,
             commands::remove_meeting_tag,
             commands::list_tags,
-            commands::list_speakers,
-            commands::rename_speaker,
+            speaker_memory::list_speakers,
+            speaker_memory::rename_speaker,
+            speaker_memory::remember_speaker,
+            speaker_memory::forget_speaker,
+            speaker_memory::set_speaker_memory_enabled,
             commands::delete_meetings,
             recording::start_recording,
             recording::stop_recording,

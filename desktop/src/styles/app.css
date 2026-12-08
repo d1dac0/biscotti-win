@@ -1748,6 +1748,40 @@ button.transcript-time:disabled {
   cursor: pointer;
 }
 
+.speaker-row button.speaker-suggestion {
+  border-color: var(--sage);
+  color: var(--sage);
+  white-space: nowrap;
+}
+
+.speaker-memory {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.speaker-memory-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.speaker-memory-chip button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--ink-tertiary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 /* Follow-up questions */
 .ask-row {
   display: flex;

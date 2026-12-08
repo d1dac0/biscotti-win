@@ -6,8 +6,10 @@ import {
   addMeetingTag,
   askMeeting,
   exportMeetingMarkdown,
+  forgetSpeaker,
   listSpeakers,
   loadMeetingDetail,
+  rememberSpeaker,
   removeMeetingTag,
   renameSpeaker,
   summarizeMeeting,
@@ -15,6 +17,7 @@ import {
   type MeetingDetailDto,
   type NoteDto,
   type SpeakerRow,
+  type SpeakersDto,
   type TranscriptLineDto,
 } from "../lib/meetings";
 import { inTauri } from "../lib/tauri";
@@ -88,7 +91,7 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  const [speakers, setSpeakers] = useState<SpeakerRow[]>([]);
+  const [speakers, setSpeakers] = useState<SpeakersDto | null>(null);
   const [speakerDrafts, setSpeakerDrafts] = useState<Record<string, string>>(
     {},
   );
@@ -176,18 +179,20 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
-    setSpeakers([]);
+    setSpeakers(null);
     setSpeakerDrafts({});
     void loadMeetingDetail(meeting.id).then((loaded) => {
       if (!cancelled) setDetail(loaded);
     });
     if (inTauri()) {
       void listSpeakers(meeting.id)
-        .then((rows) => {
+        .then((dto) => {
           if (cancelled) return;
-          setSpeakers(rows);
+          setSpeakers(dto);
           setSpeakerDrafts(
-            Object.fromEntries(rows.map((row) => [speakerId(row), row.label])),
+            Object.fromEntries(
+              dto.rows.map((row) => [speakerId(row), row.label]),
+            ),
           );
         })
         .catch(() => {
@@ -240,22 +245,44 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
   const timestampedNotes = detail?.timestampedNotes ?? [];
   const attendees = detail?.calendarAttendees ?? [];
 
+  const applySpeakers = (dto: SpeakersDto) => {
+    setSpeakers(dto);
+    setSpeakerDrafts(
+      Object.fromEntries(dto.rows.map((entry) => [speakerId(entry), entry.label])),
+    );
+  };
+
+  const applySpeaker = async (row: SpeakerRow, name: string) => {
+    setTranscribeError(null);
+    try {
+      applySpeakers(
+        await renameSpeaker(meeting.id, row.key, row.label, name),
+      );
+      setDetail(await loadMeetingDetail(meeting.id));
+    } catch (error) {
+      setTranscribeError(String(error));
+    }
+  };
+
   const saveSpeaker = async (row: SpeakerRow) => {
     const name = (speakerDrafts[speakerId(row)] ?? "").trim();
     if (!name || name === row.label) return;
+    await applySpeaker(row, name);
+  };
+
+  const remember = async (row: SpeakerRow) => {
     setTranscribeError(null);
     try {
-      const rows = await renameSpeaker(
-        meeting.id,
-        row.key,
-        row.label,
-        name,
-      );
-      setSpeakers(rows);
-      setSpeakerDrafts(
-        Object.fromEntries(rows.map((entry) => [speakerId(entry), entry.label])),
-      );
-      setDetail(await loadMeetingDetail(meeting.id));
+      applySpeakers(await rememberSpeaker(meeting.id, row.key, row.label));
+    } catch (error) {
+      setTranscribeError(String(error));
+    }
+  };
+
+  const forget = async (name: string) => {
+    setTranscribeError(null);
+    try {
+      applySpeakers(await forgetSpeaker(meeting.id, name));
     } catch (error) {
       setTranscribeError(String(error));
     }
@@ -273,7 +300,11 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
       label: "Notes",
       count: timestampedNotes.length + (notes ? 1 : 0),
     },
-    { id: "speakers", label: "Speakers", count: speakers.length },
+    {
+      id: "speakers",
+      label: "Speakers",
+      count: speakers?.rows.length ?? 0,
+    },
   ];
 
   return (
@@ -470,13 +501,13 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
             </>
           )
         ) : tab === "speakers" ? (
-          speakers.length === 0 ? (
+          !speakers || speakers.rows.length === 0 ? (
             <div className="empty-list">
               No speaker groups yet. Transcribe the meeting first.
             </div>
           ) : (
             <div className="speaker-list">
-              {speakers.map((row) => (
+              {speakers.rows.map((row) => (
                 <div className="speaker-row" key={speakerId(row)}>
                   <div className="speaker-row-main">
                     <span className="speaker-row-label">{row.label}</span>
@@ -499,6 +530,24 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                       if (event.key === "Enter") void saveSpeaker(row);
                     }}
                   />
+                  {row.suggestion ? (
+                    <button
+                      type="button"
+                      className="speaker-suggestion"
+                      title={`Apply the remembered name ${row.suggestion}`}
+                      onClick={() => void applySpeaker(row, row.suggestion ?? "")}
+                    >
+                      Sounds like {row.suggestion}
+                    </button>
+                  ) : null}
+                  {speakers.memoryEnabled ? (
+                    <button
+                      type="button"
+                      onClick={() => void remember(row)}
+                    >
+                      Remember
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     disabled={!inTauri()}
@@ -508,6 +557,23 @@ export function MeetingDetail({ meeting }: MeetingDetailProps) {
                   </button>
                 </div>
               ))}
+              {speakers.memoryEnabled && speakers.remembered.length > 0 ? (
+                <div className="speaker-memory">
+                  <span className="speaker-row-meta">Remembered voices</span>
+                  {speakers.remembered.map((name) => (
+                    <span className="speaker-memory-chip" key={name}>
+                      {name}
+                      <button
+                        type="button"
+                        aria-label={`Forget ${name}`}
+                        onClick={() => void forget(name)}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </div>
           )
         ) : notes === null && timestampedNotes.length === 0 ? (

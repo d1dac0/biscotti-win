@@ -27,7 +27,9 @@ Speaker memory remains opt-in, as decided in
 [local speaker memory](local-speaker-memory.md): a DPAPI-protected local
 person store, enrollment only when the user explicitly remembers a named
 group, recognition shown as a suggestion that the user applies, and a
-Speakers tab that edits stable keys rather than display text. No audio,
+Speakers tab that edits stable keys rather than display text. A suggestion
+requires a weighted feature distance of at most 0.6 and a 0.15 margin over
+the runner-up, the source meeting is excluded from matching, and no audio,
 embeddings or feature vectors leave the PC; embeddings stay transient unless
 the user enrolls a person.
 
