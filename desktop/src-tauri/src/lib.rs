@@ -45,6 +45,8 @@ pub fn run() {
             commands::add_meeting_tag,
             commands::remove_meeting_tag,
             commands::list_tags,
+            commands::list_speakers,
+            commands::rename_speaker,
             commands::delete_meetings,
             recording::start_recording,
             recording::stop_recording,
