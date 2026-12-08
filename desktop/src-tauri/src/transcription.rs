@@ -16,6 +16,7 @@ use biscotti_transcription::prompt::build_initial_prompt;
 use biscotti_transcription::transcript::{merge_channels, TranscriptLine};
 use biscotti_transcription::wav::wav_bytes;
 use biscotti_transcription::whisper_engine::WhisperEngine;
+use biscotti_transcription::WhisperRuntime;
 use serde::Serialize;
 use tauri::State;
 use uuid::Uuid;
@@ -175,7 +176,9 @@ pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transc
             "The Whisper model is not downloaded yet. Open Settings to download it.".to_string(),
         );
     }
-    let engine = WhisperEngine::load(&models.model_path(model)).map_err(|e| e.to_string())?;
+    let runtime = WhisperRuntime::from_setting(settings.whisper_runtime.as_deref());
+    let engine = WhisperEngine::load_with_runtime(&models.model_path(model), runtime)
+        .map_err(|e| e.to_string())?;
 
     let dir = shell.store.meeting_dir(uuid);
     let mic = EncryptedWindowSource::open(&dir.join("mic.wav"))?;

@@ -40,6 +40,7 @@ pub mod error;
 pub mod live;
 pub mod models;
 pub mod prompt;
+pub mod runtime;
 pub mod transcript;
 pub mod wav;
 #[cfg(feature = "whisper")]
@@ -52,6 +53,7 @@ pub use live::{AudioWindowSource, LiveChannel, LiveOutcome, LiveWorker, PcmWindo
 pub use models::HttpDownloadSource;
 pub use models::{DownloadResponse, DownloadSource, ModelStore, WhisperModel};
 pub use prompt::build_initial_prompt;
+pub use runtime::WhisperRuntime;
 pub use transcript::{TranscriptLine, TranscriptWord, merge_channels, offset_lines};
 pub use wav::{BYTES_PER_SECOND, SAMPLE_RATE, read_pcm16_mono, wav_bytes};
 #[cfg(feature = "whisper")]

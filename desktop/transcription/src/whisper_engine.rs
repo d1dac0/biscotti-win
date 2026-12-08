@@ -12,6 +12,7 @@ use whisper_rs::{
 
 use crate::engine::{TranscribeOptions, Transcriber};
 use crate::error::{Result, TranscriptionError};
+use crate::runtime::WhisperRuntime;
 use crate::transcript::{TranscriptLine, TranscriptWord};
 use crate::wav;
 
@@ -25,17 +26,38 @@ pub struct WhisperEngine {
 }
 
 impl WhisperEngine {
-    /// Loads a GGML model file.
+    /// Loads a GGML model file with whisper.cpp's default device choice.
     pub fn load(model_path: &Path) -> Result<Self> {
+        Self::load_with_runtime(model_path, WhisperRuntime::Auto)
+    }
+
+    /// Loads a GGML model file for the requested runtime.
+    ///
+    /// A GPU load that fails retries on the CPU, matching the .NET app's
+    /// silent fallback.
+    pub fn load_with_runtime(model_path: &Path, runtime: WhisperRuntime) -> Result<Self> {
+        match Self::try_load(model_path, runtime) {
+            Err(error) if runtime == WhisperRuntime::Gpu => {
+                eprintln!("Biscotti: GPU transcription unavailable ({error}); using the CPU.");
+                Self::try_load(model_path, WhisperRuntime::Cpu)
+            }
+            other => other,
+        }
+    }
+
+    fn try_load(model_path: &Path, runtime: WhisperRuntime) -> Result<Self> {
         if !model_path.exists() {
             return Err(TranscriptionError::Model(format!(
                 "model file not found: {}",
                 model_path.display()
             )));
         }
-        let context =
-            WhisperContext::new_with_params(model_path, WhisperContextParameters::default())
-                .map_err(|e| TranscriptionError::Model(format!("could not load model: {e}")))?;
+        let mut parameters = WhisperContextParameters::default();
+        if let Some(use_gpu) = runtime.use_gpu() {
+            parameters.use_gpu(use_gpu);
+        }
+        let context = WhisperContext::new_with_params(model_path, parameters)
+            .map_err(|e| TranscriptionError::Model(format!("could not load model: {e}")))?;
         let threads = std::thread::available_parallelism()
             .map(|n| n.get().min(DEFAULT_THREADS))
             .unwrap_or(1);
@@ -132,3 +154,4 @@ impl Transcriber for WhisperEngine {
         Ok(lines)
     }
 }
+
