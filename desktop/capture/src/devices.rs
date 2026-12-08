@@ -177,6 +177,8 @@ pub enum DeviceWarning {
     DefaultOutputChanged,
     /// Enumeration itself failed.
     EnumerationFailed,
+    /// Per-app capture failed and whole-device loopback took over.
+    ProcessLoopbackFallback,
 }
 
 impl DeviceWarning {
@@ -194,6 +196,9 @@ impl DeviceWarning {
             }
             Self::EnumerationFailed => {
                 "Audio device availability could not be checked. Check Windows sound settings before continuing."
+            }
+            Self::ProcessLoopbackFallback => {
+                "App audio could not be captured. This recording captures all system audio instead."
             }
         }
     }

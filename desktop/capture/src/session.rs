@@ -19,6 +19,7 @@ use crate::devices::{
     self, CaptureKind, DeviceChangeTracker, DeviceSelection, DeviceSnapshot, DeviceWarning,
     ResolvedDevices,
 };
+use crate::echo::EchoCancellation;
 use crate::engine::{CaptureEngine, CaptureStream, ChannelRequest, DEFAULT_BUFFER_DURATION};
 use crate::error::{CaptureError, Result};
 use crate::monitor::{ChannelMonitor, SilenceMonitor, SILENCE_TIMEOUT};
@@ -56,6 +57,8 @@ pub struct RecordingRequest {
     pub auto_stop_timeout: Duration,
     /// Length of the auto-stop countdown.
     pub auto_stop_countdown: Duration,
+    /// Capture only this process's audio tree instead of the whole output.
+    pub process_id: Option<u32>,
 }
 
 impl Default for RecordingRequest {
@@ -70,6 +73,7 @@ impl Default for RecordingRequest {
             auto_stop_enabled: true,
             auto_stop_timeout: crate::auto_stop::AUTO_STOP_SILENCE,
             auto_stop_countdown: crate::auto_stop::AUTO_STOP_COUNTDOWN,
+            process_id: None,
         }
     }
 }
@@ -114,6 +118,8 @@ pub struct RecordingStatus {
     pub devices: ResolvedDevices,
     /// Auto-stop countdown state for the system-audio channel.
     pub auto_stop: AutoStopState,
+    /// What Windows did for echo cancellation on the microphone.
+    pub echo_cancellation: EchoCancellation,
 }
 
 /// Final statistics for one channel.
@@ -178,6 +184,7 @@ struct ChannelShared {
     silence_warning_active: bool,
     silence_warnings: u32,
     auto_stop: Option<AutoStopController>,
+    echo: EchoCancellation,
 }
 
 impl ChannelShared {
@@ -185,6 +192,7 @@ impl ChannelShared {
         session_start: Instant,
         silence: Option<SilenceMonitor>,
         auto_stop: Option<AutoStopController>,
+        echo: EchoCancellation,
     ) -> Self {
         Self {
             monitor: ChannelMonitor::new(session_start),
@@ -196,6 +204,7 @@ impl ChannelShared {
             silence_warning_active: false,
             silence_warnings: 0,
             auto_stop,
+            echo,
         }
     }
 
@@ -291,19 +300,42 @@ impl DualChannelRecorder {
 
         let session_start = Instant::now();
         let microphone_request = ChannelRequest {
-            kind: CaptureKind::Microphone,
-            device: DeviceSelection::endpoint(devices.microphone.endpoint_id.clone()),
             buffer_duration: request.buffer_duration,
+            ..ChannelRequest::new(
+                CaptureKind::Microphone,
+                DeviceSelection::endpoint(devices.microphone.endpoint_id.clone()),
+            )
+            .with_reference(devices.output.endpoint_id.clone())
         };
         let loopback_request = ChannelRequest {
-            kind: CaptureKind::Loopback,
-            device: DeviceSelection::endpoint(devices.output.endpoint_id.clone()),
+            process_id: request.process_id,
             buffer_duration: request.buffer_duration,
+            ..ChannelRequest::new(
+                CaptureKind::Loopback,
+                DeviceSelection::endpoint(devices.output.endpoint_id.clone()),
+            )
         };
 
         let mut microphone_stream = engine.open(&microphone_request)?;
+        let mut startup_warnings = Vec::new();
         let loopback_stream = match engine.open(&loopback_request) {
             Ok(stream) => stream,
+            Err(_error) if request.process_id.is_some() => {
+                // Per-app capture failed: keep recording the whole output and
+                // say so in the status.
+                startup_warnings.push(DeviceWarning::ProcessLoopbackFallback);
+                let fallback = ChannelRequest {
+                    process_id: None,
+                    ..loopback_request
+                };
+                match engine.open(&fallback) {
+                    Ok(stream) => stream,
+                    Err(fallback_error) => {
+                        microphone_stream.stop();
+                        return Err(fallback_error);
+                    }
+                }
+            }
             Err(error) => {
                 microphone_stream.stop();
                 return Err(error);
@@ -326,6 +358,7 @@ impl DualChannelRecorder {
             session_start,
             None,
             None,
+            microphone_stream.echo_cancellation(),
         )));
         let mut auto_stop = AutoStopController::new(
             request.auto_stop_timeout,
@@ -336,6 +369,7 @@ impl DualChannelRecorder {
             session_start,
             Some(SilenceMonitor::new(request.silence_timeout)),
             Some(auto_stop),
+            EchoCancellation::NotRequested,
         )));
 
         let microphone = spawn_worker(
@@ -366,7 +400,7 @@ impl DualChannelRecorder {
         )?;
 
         let tracker = DeviceChangeTracker::new(&devices, &request.output, &snapshot);
-        let device_warnings = Arc::new(Mutex::new(Vec::new()));
+        let device_warnings = Arc::new(Mutex::new(startup_warnings));
         let watcher = spawn_watcher(
             engine,
             tracker,
@@ -414,6 +448,7 @@ impl DualChannelRecorder {
                 .as_ref()
                 .map(|auto_stop| auto_stop.state(now))
                 .unwrap_or(AutoStopState::Waiting),
+            echo_cancellation: microphone.echo,
         }
     }
 
@@ -776,6 +811,59 @@ mod tests {
         });
         recorder.keep_recording();
         assert_eq!(recorder.status().auto_stop, AutoStopState::Kept);
+        recorder.stop();
+    }
+
+    /// Fails the first process-loopback open, then delegates to the fake.
+    struct ProcessFailEngine {
+        inner: Arc<FakeEngine>,
+        failed: AtomicBool,
+    }
+
+    impl CaptureEngine for ProcessFailEngine {
+        fn enumerate(&self) -> Result<DeviceSnapshot> {
+            self.inner.enumerate()
+        }
+
+        fn open(&self, request: &ChannelRequest) -> Result<Box<dyn CaptureStream>> {
+            if request.process_id.is_some() && !self.failed.swap(true, Ordering::SeqCst) {
+                return Err(CaptureError::DeviceUnavailable("no app audio".into()));
+            }
+            self.inner.open(request)
+        }
+    }
+
+    #[test]
+    fn a_failed_process_loopback_falls_back_to_device_capture_with_a_warning() {
+        let engine = FakeEngine::new(snapshot());
+        engine.feed_microphone(&stereo(4_800, 0.5));
+        engine.feed_loopback(&stereo(4_800, 0.25));
+        let wrapped = Arc::new(ProcessFailEngine {
+            inner: engine.clone(),
+            failed: AtomicBool::new(false),
+        });
+        let (mic_sink, _, _) = CollectSink::new();
+        let (sys_sink, _, _) = CollectSink::new();
+        let request = RecordingRequest {
+            process_id: Some(42),
+            ..fast_request()
+        };
+        let recorder = DualChannelRecorder::start(
+            wrapped,
+            request,
+            Box::new(mic_sink),
+            Box::new(sys_sink),
+        )
+        .unwrap();
+        wait_for(|| recorder.status().loopback.frames > 0);
+        assert!(recorder
+            .status()
+            .device_warnings
+            .contains(&DeviceWarning::ProcessLoopbackFallback));
+        assert!(engine
+            .opened_requests()
+            .iter()
+            .all(|opened| opened.process_id.is_none()));
         recorder.stop();
     }
 

@@ -49,6 +49,10 @@ pub struct ChannelRequest {
     pub device: DeviceSelection,
     /// WASAPI shared-mode buffer duration.
     pub buffer_duration: Duration,
+    /// Render endpoint used as the AEC reference for a microphone.
+    pub reference: Option<String>,
+    /// Process whose audio tree to capture instead of the whole output device.
+    pub process_id: Option<u32>,
 }
 
 impl ChannelRequest {
@@ -58,7 +62,21 @@ impl ChannelRequest {
             kind,
             device,
             buffer_duration: DEFAULT_BUFFER_DURATION,
+            reference: None,
+            process_id: None,
         }
+    }
+
+    /// Uses `endpoint` as the microphone's AEC reference.
+    pub fn with_reference(mut self, endpoint: impl Into<String>) -> Self {
+        self.reference = Some(endpoint.into());
+        self
+    }
+
+    /// Captures only `process_id`'s audio tree.
+    pub fn with_process(mut self, process_id: u32) -> Self {
+        self.process_id = Some(process_id);
+        self
     }
 }
 
@@ -80,6 +98,11 @@ pub trait CaptureStream: Send {
     /// Number of input frames dropped since the previous call (ring overflow).
     fn take_gap_frames(&mut self) -> u64;
 
+    /// Echo-cancellation status of this channel, when it is a microphone.
+    fn echo_cancellation(&self) -> crate::echo::EchoCancellation {
+        crate::echo::EchoCancellation::NotRequested
+    }
+
     /// Stops the stream and joins its capture thread. Idempotent.
     fn stop(&mut self);
 }
@@ -90,8 +113,7 @@ pub trait CaptureEngine: Send + Sync {
     fn enumerate(&self) -> Result<DeviceSnapshot>;
 
     /// Opens a channel. The caller resolves default devices first.
-    fn open(&self, request: &ChannelRequest) -> Result<Box<dyn CaptureStream>>;
-}
+    fn open(&self, request: &ChannelRequest) -> Result<Box<dyn CaptureStream>>;}
 
 /// Windows engine backed by shared-mode WASAPI.
 #[cfg(windows)]

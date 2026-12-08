@@ -100,11 +100,11 @@ export default function App() {
     return () => media.removeEventListener("change", onChange);
   }, []);
 
-  const beginRecording = useCallback((title?: string) => {
+  const beginRecording = useCallback((title?: string, processId?: number) => {
     const startedAt = Date.now();
     setNowMs(startedAt);
     setRecording({ startedAt });
-    void startRecording(title)
+    void startRecording(title, processId)
       .then((started) => {
         if (started) {
           setRecording({ startedAt: Date.parse(started.startedUtc) });
@@ -148,10 +148,13 @@ export default function App() {
       "recording://auto-stop",
       setAutoStopRemaining,
     ).then((unlisten) => unlisteners.push(unlisten));
-    void onShellEvent<{ title: string }>("recording://start", (offer) => {
-      if (recording) return;
-      beginRecording(offer.title);
-    }).then((unlisten) => unlisteners.push(unlisten));
+    void onShellEvent<{ title: string; processId: number | null }>(
+      "recording://start",
+      (offer) => {
+        if (recording) return;
+        beginRecording(offer.title, offer.processId ?? undefined);
+      },
+    ).then((unlisten) => unlisteners.push(unlisten));
     void onShellEvent<{ id: string; title: string }>(
       "calendar://offer",
       (offer) => {

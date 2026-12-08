@@ -49,6 +49,9 @@ The access probe opens both default channels briefly. A denied Windows
 microphone permission surfaces there as an open error (`E_ACCESSDENIED`), not
 as a missing device.
 
-Deferred: per-app loopback and microphone echo cancellation. Both are decided
-for porting in
+Deferred: nothing from the original scope. Per-app loopback is available when a
+recording request names a process (`ActivateAudioInterfaceAsync` process-tree
+capture), and the microphone asks Windows for communications-mode AEC with the
+selected output as reference when the endpoint exposes it. The remaining
+hardening is tracked in
 [rust capture parity options](../../docs/specs/rust-capture-parity-options.md).

@@ -24,6 +24,7 @@ export type RecordingStatus = {
   deviceWarnings: string[];
   autoStopState: string;
   autoStopRemainingSeconds: number | null;
+  echoCancellation: string | null;
 };
 
 /**
@@ -34,10 +35,12 @@ export type RecordingStatus = {
  */
 export async function startRecording(
   title?: string,
+  processId?: number | null,
 ): Promise<RecordingStarted | null> {
   if (!inTauri()) return null;
   return invokeCommand<RecordingStarted>("start_recording", {
     title: title ?? null,
+    processId: processId ?? null,
   });
 }
 
