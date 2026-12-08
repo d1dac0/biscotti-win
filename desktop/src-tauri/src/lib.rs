@@ -10,12 +10,14 @@ mod csv;
 mod followups;
 mod import;
 mod integration;
+mod meeting_watch;
 mod playback;
 mod recording;
 mod settings;
 mod summaries;
 mod transcription;
 mod transfer;
+mod update;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -47,6 +49,8 @@ pub fn run() {
             recording::start_recording,
             recording::stop_recording,
             recording::recording_status,
+            recording::keep_recording,
+            recording::set_auto_stop_enabled,
             transcription::transcribe_meeting,
             summaries::summarize_meeting,
             settings::list_models,
@@ -63,6 +67,8 @@ pub fn run() {
             csv::import_meetings_csv,
             followups::ask_meeting,
             import::import_audio,
+            update::check_for_updates,
+            update::open_releases_page,
         ])
         .setup(|app| {
             integration::setup(app)?;
@@ -70,6 +76,8 @@ pub fn run() {
             recording::setup(app)?;
             transcription::setup(app)?;
             calendar::setup(app)?;
+            // Reads the calendar and recorder state, so it runs last.
+            integration::start_tray(app)?;
             Ok(())
         })
         .on_window_event(|window, event| {

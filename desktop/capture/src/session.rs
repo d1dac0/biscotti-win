@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::auto_stop::{AutoStopController, AutoStopState};
 use crate::devices::{
     self, CaptureKind, DeviceChangeTracker, DeviceSelection, DeviceSnapshot, DeviceWarning,
     ResolvedDevices,
@@ -49,6 +50,12 @@ pub struct RecordingRequest {
     pub buffer_duration: Duration,
     /// How often the device list is polled while recording.
     pub watch_interval: Duration,
+    /// Whether the silence auto-stop heuristic is on for this recording.
+    pub auto_stop_enabled: bool,
+    /// Quiet period before the auto-stop countdown starts.
+    pub auto_stop_timeout: Duration,
+    /// Length of the auto-stop countdown.
+    pub auto_stop_countdown: Duration,
 }
 
 impl Default for RecordingRequest {
@@ -60,6 +67,9 @@ impl Default for RecordingRequest {
             read_timeout: DEFAULT_READ_TIMEOUT,
             buffer_duration: DEFAULT_BUFFER_DURATION,
             watch_interval: DEFAULT_WATCH_INTERVAL,
+            auto_stop_enabled: true,
+            auto_stop_timeout: crate::auto_stop::AUTO_STOP_SILENCE,
+            auto_stop_countdown: crate::auto_stop::AUTO_STOP_COUNTDOWN,
         }
     }
 }
@@ -102,6 +112,8 @@ pub struct RecordingStatus {
     pub device_warnings: Vec<DeviceWarning>,
     /// Devices the recording is actually using.
     pub devices: ResolvedDevices,
+    /// Auto-stop countdown state for the system-audio channel.
+    pub auto_stop: AutoStopState,
 }
 
 /// Final statistics for one channel.
@@ -165,10 +177,15 @@ struct ChannelShared {
     silence: Option<SilenceMonitor>,
     silence_warning_active: bool,
     silence_warnings: u32,
+    auto_stop: Option<AutoStopController>,
 }
 
 impl ChannelShared {
-    fn new(session_start: Instant, silence: Option<SilenceMonitor>) -> Self {
+    fn new(
+        session_start: Instant,
+        silence: Option<SilenceMonitor>,
+        auto_stop: Option<AutoStopController>,
+    ) -> Self {
         Self {
             monitor: ChannelMonitor::new(session_start),
             gap_frames: 0,
@@ -178,6 +195,7 @@ impl ChannelShared {
             silence,
             silence_warning_active: false,
             silence_warnings: 0,
+            auto_stop,
         }
     }
 
@@ -304,10 +322,20 @@ impl DualChannelRecorder {
         let loopback_resampler = AntiAliasResampler::new(loopback_format.sample_rate)?;
 
         let stop = Arc::new(AtomicBool::new(false));
-        let microphone_shared = Arc::new(Mutex::new(ChannelShared::new(session_start, None)));
+        let microphone_shared = Arc::new(Mutex::new(ChannelShared::new(
+            session_start,
+            None,
+            None,
+        )));
+        let mut auto_stop = AutoStopController::new(
+            request.auto_stop_timeout,
+            request.auto_stop_countdown,
+        );
+        auto_stop.set_enabled(request.auto_stop_enabled);
         let loopback_shared = Arc::new(Mutex::new(ChannelShared::new(
             session_start,
             Some(SilenceMonitor::new(request.silence_timeout)),
+            Some(auto_stop),
         )));
 
         let microphone = spawn_worker(
@@ -381,6 +409,25 @@ impl DualChannelRecorder {
                 .expect("device warnings poisoned")
                 .clone(),
             devices: self.devices.clone(),
+            auto_stop: loopback
+                .auto_stop
+                .as_ref()
+                .map(|auto_stop| auto_stop.state(now))
+                .unwrap_or(AutoStopState::Waiting),
+        }
+    }
+
+    /// Disables the auto-stop countdown for the rest of this recording.
+    pub fn keep_recording(&self) {
+        if let Some(auto_stop) = self.loopback.lock().auto_stop.as_mut() {
+            auto_stop.keep_recording();
+        }
+    }
+
+    /// Applies the auto-stop preference to the running recording.
+    pub fn set_auto_stop_enabled(&self, enabled: bool) {
+        if let Some(auto_stop) = self.loopback.lock().auto_stop.as_mut() {
+            auto_stop.set_enabled(enabled);
         }
     }
 
@@ -481,8 +528,9 @@ fn process_block(context: &mut WorkerContext, samples: &[f32]) -> Result<()> {
     let pcm = {
         let mut shared = lock(&context.shared);
         shared.monitor.observe_input(samples, channels);
+        let mut meaningful = false;
         if let Some(silence) = shared.silence.as_mut() {
-            silence.observe_f32(samples, channels, now);
+            meaningful = silence.observe_f32(samples, channels, now);
             if silence.has_timed_out(now) {
                 if !shared.silence_warning_active {
                     shared.silence_warning_active = true;
@@ -491,6 +539,9 @@ fn process_block(context: &mut WorkerContext, samples: &[f32]) -> Result<()> {
             } else {
                 shared.silence_warning_active = false;
             }
+        }
+        if let Some(auto_stop) = shared.auto_stop.as_mut() {
+            auto_stop.observe(meaningful, now);
         }
         if shared.first_frame_at.is_none() {
             shared.first_frame_at = Some(now);
@@ -697,6 +748,35 @@ mod tests {
         assert_eq!(summary.devices.microphone.endpoint_id, "mic");
         assert_eq!(summary.devices.output.endpoint_id, "out");
         assert_eq!(engine.opened_requests().len(), 2);
+    }
+
+    #[test]
+    fn auto_stop_counts_down_after_loopback_silence_and_keep_recording_disables_it() {
+        let engine = FakeEngine::new(snapshot());
+        engine.feed_loopback(&stereo(4_800, 0.5));
+        let (mic_sink, _, _) = CollectSink::new();
+        let (sys_sink, _, _) = CollectSink::new();
+        let request = RecordingRequest {
+            auto_stop_timeout: Duration::from_millis(80),
+            auto_stop_countdown: Duration::from_millis(80),
+            ..fast_request()
+        };
+        let recorder = DualChannelRecorder::start(
+            engine,
+            request,
+            Box::new(mic_sink),
+            Box::new(sys_sink),
+        )
+        .unwrap();
+        wait_for(|| {
+            matches!(
+                recorder.status().auto_stop,
+                AutoStopState::CountingDown { .. } | AutoStopState::Expired
+            )
+        });
+        recorder.keep_recording();
+        assert_eq!(recorder.status().auto_stop, AutoStopState::Kept);
+        recorder.stop();
     }
 
     #[test]

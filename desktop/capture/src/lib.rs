@@ -42,6 +42,7 @@
 //! ```
 
 pub mod access;
+pub mod auto_stop;
 pub mod devices;
 pub mod engine;
 pub mod error;
@@ -59,6 +60,9 @@ pub mod wasapi_loopback;
 pub mod wasapi_mic;
 
 pub use access::{CaptureAccess, ChannelAccess};
+pub use auto_stop::{
+    AUTO_STOP_COUNTDOWN, AUTO_STOP_SILENCE, AutoStopController, AutoStopState,
+};
 pub use devices::{
     CaptureKind, DeviceSelection, DeviceSnapshot, DeviceWarning, MicrophoneDevice, OutputDevice,
     ResolvedDevices,

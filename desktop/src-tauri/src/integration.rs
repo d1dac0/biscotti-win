@@ -5,22 +5,40 @@
 //! the backend emits `recording://toggle`, the frontend flips its state and
 //! calls `set_recording_state` back, which updates the tray and (optionally)
 //! sends a generic notification. Nothing here touches meeting content.
+//!
+//! The tray also carries three live sections: a running meeting app, the next
+//! calendar events, and the auto-stop countdown. Detection only offers to
+//! record; it never starts a recording by itself.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use biscotti_core::Store;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use serde::Serialize;
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::meeting_watch;
+
 /// Default shortcut, matching the .NET app.
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+R";
 /// Event that asks the frontend to flip its recording state.
 pub const TOGGLE_EVENT: &str = "recording://toggle";
+/// Event that asks the frontend to start a recording with a title.
+pub const START_EVENT: &str = "recording://start";
+/// Event that reports a calendar tray offer.
+pub const CALENDAR_OFFER_EVENT: &str = "calendar://offer";
+/// Event that reports the auto-stop countdown (`number` seconds or null).
+pub const AUTO_STOP_EVENT: &str = "recording://auto-stop";
+/// Event that reports a finished recording the backend stopped itself.
+pub const STOPPED_EVENT: &str = "recording://stopped";
+/// Event that reports running meeting apps (display names).
+pub const MEETING_APPS_EVENT: &str = "meeting://apps";
 /// Event that asks the frontend to navigate to a route.
 pub const NAVIGATE_EVENT: &str = "navigation://route";
 /// Event that reports a new recording status to the frontend (started/stopped).
@@ -29,12 +47,52 @@ pub const RECORDING_STATE_EVENT: &str = "recording://state";
 const TRAY_ID: &str = "main";
 /// Ignore key auto-repeat within this window.
 const HOTKEY_DEBOUNCE: Duration = Duration::from_millis(400);
+/// How often running meeting apps are re-scanned.
+const MEETING_SCAN: Duration = Duration::from_secs(10);
+/// How often the tray calendar offers are refreshed.
+const CALENDAR_REFRESH: Duration = Duration::from_secs(5 * 60);
+/// Upcoming offers shown in the tray.
+pub(crate) const TRAY_EVENT_LIMIT: usize = 3;
+/// Only events starting within this horizon are offered.
+pub(crate) const TRAY_EVENT_HORIZON_HOURS: i64 = 12;
+
+/// Start-recording offer sent to the frontend.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct StartOffer {
+    /// Suggested meeting title.
+    pub title: String,
+}
+
+/// Calendar offer sent to the frontend.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CalendarOffer {
+    /// Stable event id, so the frontend can re-resolve the occurrence.
+    pub id: String,
+    /// Event title.
+    pub title: String,
+}
+
+/// One entry of the tray's upcoming list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrayOffer {
+    /// Stable event id.
+    pub id: String,
+    /// Event title used when a recording starts.
+    pub title: String,
+    /// Menu label with the local start time.
+    pub label: String,
+}
 
 /// Shared state for the tray, hotkey and recording indicator.
 pub struct IntegrationState {
     hotkey: Mutex<Option<Shortcut>>,
     recording: AtomicBool,
     tray_toggle_item: Mutex<Option<MenuItem<Wry>>>,
+    auto_stop_item: Mutex<Option<MenuItem<Wry>>>,
+    keep_item: Mutex<Option<MenuItem<Wry>>>,
+    meeting_apps: Mutex<Vec<String>>,
+    upcoming_offers: Mutex<HashMap<String, String>>,
+    last_auto_stop: Mutex<Option<u64>>,
     last_hotkey_press: Mutex<Option<Instant>>,
 }
 
@@ -44,6 +102,11 @@ impl Default for IntegrationState {
             hotkey: Mutex::new(None),
             recording: AtomicBool::new(false),
             tray_toggle_item: Mutex::new(None),
+            auto_stop_item: Mutex::new(None),
+            keep_item: Mutex::new(None),
+            meeting_apps: Mutex::new(Vec::new()),
+            upcoming_offers: Mutex::new(HashMap::new()),
+            last_auto_stop: Mutex::new(None),
             last_hotkey_press: Mutex::new(None),
         }
     }
@@ -90,30 +153,217 @@ pub fn on_shortcut(app: &AppHandle, _shortcut: &Shortcut, event: ShortcutEvent) 
     show_main(app);
 }
 
-fn build_tray(app: &App) -> tauri::Result<()> {
+fn toggle_text(recording: bool) -> &'static str {
+    if recording {
+        "Stop recording"
+    } else {
+        "Start recording"
+    }
+}
+
+/// The tray menu plus the items updated in place later.
+struct TrayMenu {
+    menu: Menu<Wry>,
+    toggle: MenuItem<Wry>,
+    auto_stop: MenuItem<Wry>,
+    keep: MenuItem<Wry>,
+}
+
+/// Builds the tray menu from the current state.
+fn build_menu(app: &AppHandle) -> tauri::Result<TrayMenu> {
+    let state = app.state::<IntegrationState>();
+    let recording = state.recording.load(Ordering::Relaxed);
+
     let show = MenuItem::with_id(app, "show", "Show Biscotti", true, None::<&str>)?;
-    let toggle = MenuItem::with_id(app, "toggle", "Start recording", true, None::<&str>)?;
+    let toggle = MenuItem::with_id(app, "toggle", toggle_text(recording), true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &toggle, &settings, &separator, &quit])?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let separator_bottom = PredefinedMenuItem::separator(app)?;
+
+    let meeting_item = {
+        let apps = lock(&state.meeting_apps);
+        match apps.first() {
+            Some(name) => Some(MenuItem::with_id(
+                app,
+                "meeting-app",
+                format!("Record in {name}"),
+                true,
+                None::<&str>,
+            )?),
+            None => None,
+        }
+    };
+
+    let offers = crate::calendar::tray_offers(app);
+    *lock(&state.upcoming_offers) = offers
+        .iter()
+        .map(|offer| (offer.id.clone(), offer.title.clone()))
+        .collect();
+    let upcoming_items: Vec<MenuItem<Wry>> = offers
+        .iter()
+        .map(|offer| {
+            MenuItem::with_id(
+                app,
+                format!("event:{}", offer.id),
+                &offer.label,
+                true,
+                None::<&str>,
+            )
+        })
+        .collect::<tauri::Result<_>>()?;
+    let upcoming = if upcoming_items.is_empty() {
+        None
+    } else {
+        let refs: Vec<&dyn IsMenuItem<Wry>> = upcoming_items
+            .iter()
+            .map(|item| item as &dyn IsMenuItem<Wry>)
+            .collect();
+        Some(Submenu::with_items(
+            app,
+            "Upcoming meetings",
+            true,
+            &refs,
+        )?)
+    };
+
+    let auto_stop = MenuItem::with_id(app, "auto-stop", "Auto-stop", false, None::<&str>)?;
+    let keep = MenuItem::with_id(app, "keep-recording", "Keep recording", false, None::<&str>)?;
+
+    let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &toggle];
+    if let Some(item) = meeting_item.as_ref() {
+        items.push(item);
+    }
+    if let Some(submenu) = upcoming.as_ref() {
+        items.push(submenu);
+    }
+    items.push(&auto_stop);
+    items.push(&keep);
+    items.push(&separator);
+    items.push(&settings);
+    items.push(&quit);
+    items.push(&separator_bottom);
+    let menu = Menu::with_items(app, &items)?;
+    Ok(TrayMenu {
+        menu,
+        toggle,
+        auto_stop,
+        keep,
+    })
+}
+
+/// Applies the countdown text to the in-place tray items.
+fn apply_auto_stop_text(app: &AppHandle, remaining: Option<u64>) {
+    let state = app.state::<IntegrationState>();
+    let recording = state.recording.load(Ordering::Relaxed);
+    let text = match remaining {
+        Some(seconds) => format!("Auto-stop in {seconds} s"),
+        None if recording => "Auto-stop: watching system audio".to_string(),
+        None => "Auto-stop after 5 min of silence".to_string(),
+    };
+    if let Some(item) = lock(&state.auto_stop_item).as_ref() {
+        let _ = item.set_text(text);
+        let _ = item.set_enabled(false);
+    }
+    let keep_item = lock(&state.keep_item);
+    if let Some(item) = keep_item.as_ref() {
+        let _ = item.set_enabled(remaining.is_some());
+    }
+}
+
+fn refresh_tray_on_main(app: &AppHandle) -> tauri::Result<()> {
+    let tray_menu = build_menu(app)?;
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        tray.set_menu(Some(tray_menu.menu))?;
+    }
+    let state = app.state::<IntegrationState>();
+    *lock(&state.tray_toggle_item) = Some(tray_menu.toggle);
+    *lock(&state.auto_stop_item) = Some(tray_menu.auto_stop);
+    *lock(&state.keep_item) = Some(tray_menu.keep);
+    let countdown = *lock(&state.last_auto_stop);
+    apply_auto_stop_text(app, countdown);
+    Ok(())
+}
+
+/// Rebuilds the tray menu on the main thread.
+pub fn refresh_tray(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Err(error) = refresh_tray_on_main(&handle) {
+            eprintln!("Biscotti: tray menu could not be updated: {error}");
+        }
+    });
+}
+
+/// Shows or clears the auto-stop countdown in the tray and the window.
+pub fn set_auto_stop_notice(app: &AppHandle, remaining: Option<u64>) {
+    {
+        let state = app.state::<IntegrationState>();
+        let mut last = lock(&state.last_auto_stop);
+        if *last == remaining {
+            return;
+        }
+        *last = remaining;
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || apply_auto_stop_text(&handle, remaining));
+    let _ = app.emit(AUTO_STOP_EVENT, remaining);
+}
+
+fn create_tray(app: &App) -> tauri::Result<()> {
+    let handle = app.handle();
+    let tray_menu = build_menu(handle)?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Biscotti")
-        .menu(&menu)
+        .menu(&tray_menu.menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
-            "toggle" => {
-                emit_toggle(app);
-                show_main(app);
+        .on_menu_event(|app, event| {
+            let id = event.id.as_ref();
+            if let Some(event_id) = id.strip_prefix("event:") {
+                let state = app.state::<IntegrationState>();
+                if let Some(title) = lock(&state.upcoming_offers).get(event_id).cloned() {
+                    let _ = app.emit(
+                        CALENDAR_OFFER_EVENT,
+                        CalendarOffer {
+                            id: event_id.to_string(),
+                            title,
+                        },
+                    );
+                    show_main(app);
+                }
+                return;
             }
-            "settings" => {
-                show_main(app);
-                let _ = app.emit(NAVIGATE_EVENT, "settings");
+            match id {
+                "show" => show_main(app),
+                "toggle" => {
+                    emit_toggle(app);
+                    show_main(app);
+                }
+                "settings" => {
+                    show_main(app);
+                    let _ = app.emit(NAVIGATE_EVENT, "settings");
+                }
+                "keep-recording" => crate::recording::keep_recording_from_tray(app),
+                "meeting-app" => {
+                    let name = {
+                        let state = app.state::<IntegrationState>();
+                        let apps = lock(&state.meeting_apps);
+                        apps.first().cloned()
+                    };
+                    if let Some(name) = name {
+                        let _ = app.emit(
+                            START_EVENT,
+                            StartOffer {
+                                title: format!("{name} meeting"),
+                            },
+                        );
+                        show_main(app);
+                    }
+                }
+                "quit" => app.exit(0),
+                _ => {}
             }
-            "quit" => app.exit(0),
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -131,7 +381,11 @@ fn build_tray(app: &App) -> tauri::Result<()> {
     builder.build(app)?;
 
     let state = app.state::<IntegrationState>();
-    *lock(&state.tray_toggle_item) = Some(toggle);
+    *lock(&state.tray_toggle_item) = Some(tray_menu.toggle);
+    *lock(&state.auto_stop_item) = Some(tray_menu.auto_stop);
+    *lock(&state.keep_item) = Some(tray_menu.keep);
+    let countdown = *lock(&state.last_auto_stop);
+    apply_auto_stop_text(handle, countdown);
     Ok(())
 }
 
@@ -164,10 +418,9 @@ fn register_shortcut(
     }
 }
 
-/// Tauri setup: tray, persisted hotkey, and initial state.
+/// Tauri setup: shared state and the persisted hotkey.
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(IntegrationState::default());
-    build_tray(app)?;
 
     let chord = Store::open_default()
         .ok()
@@ -180,6 +433,51 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         // A conflict must not stop the app from starting; Settings can retry.
         eprintln!("Biscotti: global hotkey inactive: {error}");
     }
+    Ok(())
+}
+
+/// Creates the tray and starts the detection/calendar refreshers.
+///
+/// Runs after every other state is managed, because the tray reads the
+/// calendar and recorder state.
+pub fn start_tray(app: &App) -> Result<(), Box<dyn std::error::Error>> {
+    create_tray(app)?;
+
+    // Meeting-app detection: offers only, never a recording.
+    let handle = app.handle().clone();
+    std::thread::Builder::new()
+        .name("biscotti-meeting-watch".to_string())
+        .spawn(move || {
+            let mut previous: Vec<String> = Vec::new();
+            loop {
+                let apps: Vec<String> = meeting_watch::detect_running()
+                    .into_iter()
+                    .map(|app| app.name)
+                    .collect();
+                if apps != previous {
+                    previous = apps.clone();
+                    {
+                        let state = handle.state::<IntegrationState>();
+                        *lock(&state.meeting_apps) = apps.clone();
+                    }
+                    refresh_tray(&handle);
+                    let _ = handle.emit(MEETING_APPS_EVENT, apps);
+                }
+                std::thread::sleep(MEETING_SCAN);
+            }
+        })?;
+
+    // Calendar offers: refresh sources, then rebuild the tray.
+    let handle = app.handle().clone();
+    std::thread::Builder::new()
+        .name("biscotti-calendar-watch".to_string())
+        .spawn(move || loop {
+            if let Err(error) = crate::calendar::refresh_for_tray(&handle) {
+                eprintln!("Biscotti: calendar tray refresh failed: {error}");
+            }
+            refresh_tray(&handle);
+            std::thread::sleep(CALENDAR_REFRESH);
+        })?;
     Ok(())
 }
 
@@ -226,11 +524,7 @@ pub fn set_recording_state(
 ) -> Result<(), String> {
     state.recording.store(recording, Ordering::Relaxed);
     if let Some(item) = lock(&state.tray_toggle_item).as_ref() {
-        let _ = item.set_text(if recording {
-            "Stop recording"
-        } else {
-            "Start recording"
-        });
+        let _ = item.set_text(toggle_text(recording));
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(if recording {
@@ -239,6 +533,11 @@ pub fn set_recording_state(
             "Biscotti"
         }));
     }
+    if !recording {
+        *lock(&state.last_auto_stop) = None;
+    }
+    let countdown = *lock(&state.last_auto_stop);
+    apply_auto_stop_text(&app, countdown);
     let _ = app.emit(RECORDING_STATE_EVENT, recording);
     if notify {
         // Generic text only: never transcript or summary content.
