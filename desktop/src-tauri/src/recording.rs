@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
 use biscotti_capture::auto_stop::AutoStopState;
+use biscotti_capture::echo::EchoCancellation;
 use biscotti_capture::engine::WindowsCaptureEngine;
 use biscotti_capture::session::{DualChannelRecorder, RecordingRequest};
 use biscotti_capture::wav_writer::Sink;
@@ -104,6 +105,8 @@ pub struct RecordingStatusDto {
     pub auto_stop_state: String,
     /// Seconds left in the auto-stop countdown, when counting down.
     pub auto_stop_remaining_seconds: Option<u64>,
+    /// Windows echo-cancellation status, when the microphone asked for it.
+    pub echo_cancellation: Option<String>,
     /// Lines produced by live transcription so far.
     pub live_lines: usize,
 }
@@ -232,6 +235,7 @@ pub fn start_recording(
     recorder: State<RecorderState>,
     shell: State<ShellStore>,
     title: Option<String>,
+    process_id: Option<u32>,
 ) -> Result<RecordingStarted, String> {
     let mut guard = lock(&recorder.active);
     if guard.is_some() {
@@ -263,6 +267,7 @@ pub fn start_recording(
     let settings = shell.store.load_settings();
     let request = RecordingRequest {
         auto_stop_enabled: settings.auto_stop_enabled,
+        process_id,
         ..RecordingRequest::default()
     };
 
@@ -343,6 +348,10 @@ pub fn recording_status(recorder: State<RecorderState>) -> Option<RecordingStatu
             .collect(),
         auto_stop_state: auto_stop_state.to_string(),
         auto_stop_remaining_seconds,
+        echo_cancellation: match status.echo_cancellation {
+            EchoCancellation::NotRequested => None,
+            other => Some(other.message().to_string()),
+        },
         live_lines: active
             .live
             .as_ref()

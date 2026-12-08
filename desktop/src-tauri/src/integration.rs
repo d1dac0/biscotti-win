@@ -61,6 +61,8 @@ pub(crate) const TRAY_EVENT_HORIZON_HOURS: i64 = 12;
 pub struct StartOffer {
     /// Suggested meeting title.
     pub title: String,
+    /// App whose audio tree should be captured, when the offer came from one.
+    pub process_id: Option<u32>,
 }
 
 /// Calendar offer sent to the frontend.
@@ -90,7 +92,7 @@ pub struct IntegrationState {
     tray_toggle_item: Mutex<Option<MenuItem<Wry>>>,
     auto_stop_item: Mutex<Option<MenuItem<Wry>>>,
     keep_item: Mutex<Option<MenuItem<Wry>>>,
-    meeting_apps: Mutex<Vec<String>>,
+    meeting_apps: Mutex<Vec<meeting_watch::MeetingApp>>,
     upcoming_offers: Mutex<HashMap<String, String>>,
     last_auto_stop: Mutex<Option<u64>>,
     last_hotkey_press: Mutex<Option<Instant>>,
@@ -184,10 +186,10 @@ fn build_menu(app: &AppHandle) -> tauri::Result<TrayMenu> {
     let meeting_item = {
         let apps = lock(&state.meeting_apps);
         match apps.first() {
-            Some(name) => Some(MenuItem::with_id(
+            Some(running) => Some(MenuItem::with_id(
                 app,
                 "meeting-app",
-                format!("Record in {name}"),
+                format!("Record in {}", running.name),
                 true,
                 None::<&str>,
             )?),
@@ -346,16 +348,17 @@ fn create_tray(app: &App) -> tauri::Result<()> {
                 }
                 "keep-recording" => crate::recording::keep_recording_from_tray(app),
                 "meeting-app" => {
-                    let name = {
+                    let offer = {
                         let state = app.state::<IntegrationState>();
                         let apps = lock(&state.meeting_apps);
                         apps.first().cloned()
                     };
-                    if let Some(name) = name {
+                    if let Some(running) = offer {
                         let _ = app.emit(
                             START_EVENT,
                             StartOffer {
-                                title: format!("{name} meeting"),
+                                title: format!("{} meeting", running.name),
+                                process_id: Some(running.process_id),
                             },
                         );
                         show_main(app);
@@ -448,12 +451,9 @@ pub fn start_tray(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     std::thread::Builder::new()
         .name("biscotti-meeting-watch".to_string())
         .spawn(move || {
-            let mut previous: Vec<String> = Vec::new();
+            let mut previous: Vec<meeting_watch::MeetingApp> = Vec::new();
             loop {
-                let apps: Vec<String> = meeting_watch::detect_running()
-                    .into_iter()
-                    .map(|app| app.name)
-                    .collect();
+                let apps = meeting_watch::detect_running();
                 if apps != previous {
                     previous = apps.clone();
                     {
@@ -461,7 +461,9 @@ pub fn start_tray(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                         *lock(&state.meeting_apps) = apps.clone();
                     }
                     refresh_tray(&handle);
-                    let _ = handle.emit(MEETING_APPS_EVENT, apps);
+                    let names: Vec<String> =
+                        apps.iter().map(|running| running.name.clone()).collect();
+                    let _ = handle.emit(MEETING_APPS_EVENT, names);
                 }
                 std::thread::sleep(MEETING_SCAN);
             }
