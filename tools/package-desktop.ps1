@@ -72,6 +72,11 @@ The Microsoft Edge WebView2 runtime is required; Windows 10/11 already ships it.
 Whisper models and the local AI model download on first use from Settings.
 "@ | Set-Content -Encoding utf8 (Join-Path $staging "RUNNING.txt")
 
+if (-not $Sign) {
+    "Windows may warn about an unknown publisher on first run: this build is unsigned." |
+        Add-Content -Encoding utf8 (Join-Path $staging "RUNNING.txt")
+}
+
 New-Item -ItemType Directory $OutputDirectory -Force | Out-Null
 $zip = Join-Path $OutputDirectory "Biscotti-$Version-win-x64.zip"
 Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip -Force
