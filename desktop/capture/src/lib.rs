@@ -44,6 +44,7 @@
 pub mod access;
 pub mod auto_stop;
 pub mod devices;
+pub mod echo;
 pub mod engine;
 pub mod error;
 pub mod monitor;
@@ -63,6 +64,7 @@ pub use access::{CaptureAccess, ChannelAccess};
 pub use auto_stop::{
     AUTO_STOP_COUNTDOWN, AUTO_STOP_SILENCE, AutoStopController, AutoStopState,
 };
+pub use echo::EchoCancellation;
 pub use devices::{
     CaptureKind, DeviceSelection, DeviceSnapshot, DeviceWarning, MicrophoneDevice, OutputDevice,
     ResolvedDevices,
