@@ -1685,6 +1685,69 @@ button.transcript-time:disabled {
   color: #fff;
   font-weight: 600;
 }
+/* Speakers tab */
+.speaker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.speaker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--hairline);
+  border-radius: 8px;
+}
+
+.speaker-row-main {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 180px;
+  min-width: 0;
+}
+
+.speaker-row-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.speaker-row-meta {
+  font-size: 11px;
+  color: var(--ink-tertiary);
+}
+
+.speaker-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 7px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.speaker-row button {
+  height: 28px;
+  padding: 0 12px;
+  border: 0.5px solid var(--control-stroke);
+  border-radius: 7px;
+  background: var(--elevated-fill);
+  color: var(--ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
 /* Follow-up questions */
 .ask-row {
   display: flex;
