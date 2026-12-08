@@ -229,7 +229,7 @@ where
     }
 }
 /// Starts capturing both channels into a new meeting.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn start_recording(
     app: AppHandle,
     recorder: State<RecorderState>,
@@ -361,7 +361,7 @@ pub fn recording_status(recorder: State<RecorderState>) -> Option<RecordingStatu
 }
 
 /// Stops the recording, seals the audio and saves the meeting.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_recording(
     recorder: State<RecorderState>,
     shell: State<ShellStore>,

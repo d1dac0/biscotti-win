@@ -158,7 +158,7 @@ pub(crate) fn read_pcm_i16(path: &Path) -> Vec<i16> {
 }
 
 /// Transcribes a saved meeting from its encrypted audio and saves the result.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transcribed, String> {
     let uuid = Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
     let mut meeting = shell.store.load(uuid).map_err(|e| e.to_string())?;

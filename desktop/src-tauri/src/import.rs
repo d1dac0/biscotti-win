@@ -112,7 +112,7 @@ pub fn to_speech_pcm(samples: &[f32], rate: u32, channels: u16) -> Result<Vec<u8
 }
 
 /// Imports an audio file as a new meeting with an encrypted microphone track.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn import_audio(shell: State<ShellStore>, path: String) -> Result<Imported, String> {
     let path = Path::new(path.trim());
     if !path.is_file() {

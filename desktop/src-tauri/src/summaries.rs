@@ -91,7 +91,7 @@ pub fn summarize_with<B: LlmBackend>(
 }
 
 /// Summarizes a saved meeting with the local Ollama model.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn summarize_meeting(shell: State<ShellStore>, id: String) -> Result<Summarized, String> {
     let uuid = Uuid::parse_str(id.trim()).map_err(|_| "Meeting id must be a GUID.".to_string())?;
     let mut meeting = shell.store.load(uuid).map_err(|e| e.to_string())?;
