@@ -30,6 +30,22 @@ The Rust capture crate keeps whole-device WASAPI loopback as its default, and po
 `docs/specs/windows-microphone-echo-control.md` stay the behavioral reference;
 only their .NET implementation notes are replaced by this Rust path.
 
+## Scope of the first slice
+
+Implemented: process-tree capture through `ActivateAudioInterfaceAsync` on the
+process-loopback virtual device (the activation blob is allocated with the COM
+allocator because Windows frees it after activation), start-time fallback to
+whole-device loopback with a `ProcessLoopbackFallback` device warning, the
+communications-mode request on the microphone, and the
+`IAcousticEchoCancellationControl` reference when the endpoint exposes it
+(Windows 11 22H2+). The echo status is reported per recording instead of being
+claimed.
+
+Not yet: re-opening device loopback when the target process exits *during* a
+recording. That channel then stops and reports its error, while the microphone
+keeps recording. A process-exit watcher can add the mid-recording fallback
+later without changing the request shape.
+
 ## Alternatives
 
 - **Document both as not possible:** rejected. The `windows` crate already
