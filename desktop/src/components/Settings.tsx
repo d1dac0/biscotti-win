@@ -286,6 +286,31 @@ export function Settings() {
                 {saved ? <span className="settings-ok">Shortcut saved</span> : null}
               </div>
               <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Whisper runtime</span>
+                <div className="settings-model">
+                  <span className="settings-model-name">
+                    Device whisper.cpp may use
+                  </span>
+                  <select
+                    className="settings-select"
+                    aria-label="Whisper runtime"
+                    value={(appSettings?.WhisperRuntime as string) ?? "auto"}
+                    onChange={(event) =>
+                      void updateSettings({
+                        WhisperRuntime:
+                          event.target.value === "auto"
+                            ? null
+                            : event.target.value,
+                      })
+                    }
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="cpu">CPU</option>
+                    <option value="gpu">GPU (CUDA build)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Transcription models</span>
                 {models === null ? (
                   <span className="settings-row-detail">
