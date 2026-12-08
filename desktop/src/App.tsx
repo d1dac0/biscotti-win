@@ -43,10 +43,11 @@ export default function App() {
   // browser preview.
   useEffect(() => {
     void loadMeetings(allMeetings).then(setMeetings);
-    // Keep the fixture preview when no calendar is configured yet.
     void loadUpcomingEvents()
       .then((result) => {
-        if (result.events.length > 0) {
+        // The desktop app shows only real events; the browser preview has no
+        // calendar backend and keeps its fixtures.
+        if (inTauri() || result.events.length > 0) {
           setUpcoming(result.events.map(toUpcomingEvent));
         }
       })
