@@ -266,6 +266,16 @@ struct WorkerContext {
     shared: Arc<Mutex<ChannelShared>>,
     stop: Arc<AtomicBool>,
     read_timeout: Duration,
+    follow_output: Option<FollowOutput>,
+}
+
+struct FollowOutput {
+    engine: Arc<dyn CaptureEngine>,
+    interval: Duration,
+    next_check: Instant,
+    buffer_duration: Duration,
+    warnings: Arc<Mutex<Vec<DeviceWarning>>>,
+    pending_gap: Option<Instant>,
 }
 
 /// Runs a microphone and a loopback channel for one recording.
@@ -372,6 +382,8 @@ impl DualChannelRecorder {
             EchoCancellation::NotRequested,
         )));
 
+        let follows_output = request.output == DeviceSelection::Default && request.process_id.is_none();
+        let device_warnings = Arc::new(Mutex::new(startup_warnings));
         let microphone = spawn_worker(
             WorkerContext {
                 stream: microphone_stream,
@@ -382,6 +394,7 @@ impl DualChannelRecorder {
                 shared: Arc::clone(&microphone_shared),
                 stop: Arc::clone(&stop),
                 read_timeout: request.read_timeout,
+                follow_output: None,
             },
             Arc::clone(&microphone_shared),
         )?;
@@ -395,18 +408,26 @@ impl DualChannelRecorder {
                 shared: Arc::clone(&loopback_shared),
                 stop: Arc::clone(&stop),
                 read_timeout: request.read_timeout,
+                follow_output: follows_output.then(|| FollowOutput {
+                    engine: Arc::clone(&engine),
+                    warnings: Arc::clone(&device_warnings),
+                    interval: request.watch_interval.max(Duration::from_millis(10)),
+                    next_check: Instant::now(),
+                    buffer_duration: request.buffer_duration,
+                    pending_gap: None,
+                }),
             },
             Arc::clone(&loopback_shared),
         )?;
 
         let tracker = DeviceChangeTracker::new(&devices, &request.output, &snapshot);
-        let device_warnings = Arc::new(Mutex::new(startup_warnings));
         let watcher = spawn_watcher(
             engine,
             tracker,
             Arc::clone(&device_warnings),
             Arc::clone(&stop),
             request.watch_interval,
+            follows_output,
         )?;
 
         Ok(Self {
@@ -527,6 +548,7 @@ fn run_worker(mut context: WorkerContext) {
         if context.stop.load(Ordering::Relaxed) {
             break;
         }
+        follow_default_output(&mut context);
         match context.stream.read(&mut raw, context.read_timeout) {
             Ok(0) => continue,
             Ok(count) => {
@@ -548,6 +570,59 @@ fn run_worker(mut context: WorkerContext) {
     lock(&context.shared).running = false;
 }
 
+fn follow_default_output(context: &mut WorkerContext) {
+    let Some(follow) = context.follow_output.as_mut() else {
+        return;
+    };
+    let now = Instant::now();
+    if now < follow.next_check {
+        return;
+    }
+    follow.next_check = now + follow.interval;
+    let Ok(snapshot) = follow.engine.enumerate() else {
+        return;
+    };
+    let Some(output) = devices::resolve_output(&DeviceSelection::Default, &snapshot) else {
+        return;
+    };
+    if output.endpoint_id == context.stream.device_id() {
+        return;
+    }
+    let request = ChannelRequest {
+        buffer_duration: follow.buffer_duration,
+        ..ChannelRequest::new(
+            CaptureKind::Loopback,
+            DeviceSelection::endpoint(output.endpoint_id.clone()),
+        )
+    };
+    // Keep the original stream and the encrypted sink until a replacement opens.
+    remember_warning(&follow.warnings, DeviceWarning::DefaultOutputInterrupted);
+    let Ok(mut next) = follow.engine.open(&request) else {
+        return;
+    };
+    let format = next.format();
+    let Ok(resampler) = AntiAliasResampler::new(format.sample_rate) else {
+        next.stop();
+        return;
+    };
+    if !format.is_supported() || context.stop.load(Ordering::Relaxed) {
+        next.stop();
+        return;
+    }
+    context.stream.stop();
+    context.stream = next;
+    context.channels = format.channels;
+    context.resampler = resampler;
+    follow.pending_gap.get_or_insert(now);
+}
+
+fn remember_warning(warnings: &Mutex<Vec<DeviceWarning>>, warning: DeviceWarning) {
+    let mut warnings = lock(warnings);
+    if !warnings.contains(&warning) {
+        warnings.push(warning);
+    }
+}
+
 fn process_block(context: &mut WorkerContext, samples: &[f32]) -> Result<()> {
     let channels = context.channels;
     let frame_count = samples.len() / usize::from(channels);
@@ -555,6 +630,19 @@ fn process_block(context: &mut WorkerContext, samples: &[f32]) -> Result<()> {
         return Ok(());
     }
     let now = Instant::now();
+    if let Some(start) = context
+        .follow_output
+        .as_mut()
+        .and_then(|follow| follow.pending_gap.take())
+    {
+        let gap = (now.saturating_duration_since(start).as_secs_f64() * 16_000.0) as u64;
+        if gap > 0 {
+            write_gap_fill(context, gap)?;
+        }
+        if let Some(follow) = context.follow_output.as_ref() {
+            remember_warning(&follow.warnings, DeviceWarning::DefaultOutputResumed);
+        }
+    }
     let gap = context.stream.take_gap_frames();
     if gap > 0 {
         write_gap_fill(context, gap)?;
@@ -612,6 +700,7 @@ fn spawn_watcher(
     warnings: Arc<Mutex<Vec<DeviceWarning>>>,
     stop: Arc<AtomicBool>,
     interval: Duration,
+    follows_output: bool,
 ) -> Result<JoinHandle<()>> {
     let interval = interval.max(Duration::from_millis(1));
     let handle = thread::Builder::new()
@@ -635,6 +724,9 @@ fn spawn_watcher(
                 match engine.enumerate() {
                     Ok(snapshot) => found.extend(tracker.observe(&snapshot)),
                     Err(_) => tracker.observe_failure(&mut found),
+                }
+                if follows_output {
+                    found.retain(|warning| *warning != DeviceWarning::DefaultOutputChanged);
                 }
                 if !found.is_empty() {
                     warnings
@@ -937,6 +1029,45 @@ mod tests {
 
         let summary = recorder.stop();
         assert_eq!(summary.silence_warnings, 1);
+    }
+
+    #[test]
+    fn default_output_switch_keeps_recording_and_the_same_sink() {
+        let engine = FakeEngine::new(snapshot());
+        let (mic_sink, _, _) = CollectSink::new();
+        let (sys_sink, _, finished) = CollectSink::new();
+        let recorder = DualChannelRecorder::start(
+            engine.clone(),
+            RecordingRequest {
+                watch_interval: Duration::from_millis(10),
+                ..fast_request()
+            },
+            Box::new(mic_sink),
+            Box::new(sys_sink),
+        )
+        .unwrap();
+        engine.feed_loopback(&stereo(480, 0.25));
+        wait_for(|| recorder.status().loopback.frames == 160);
+        let mut changed = snapshot();
+        changed.default_output = Some("new-out".into());
+        changed.outputs.push(OutputDevice {
+            endpoint_id: "new-out".into(),
+            name: "New output".into(),
+        });
+        engine.set_snapshot(changed);
+        wait_for(|| engine.opened_requests().iter().any(|request| {
+            request.kind == CaptureKind::Loopback && request.device.endpoint_id() == Some("new-out")
+        }));
+        assert!(!finished.load(Ordering::Relaxed));
+        engine.feed_loopback(&stereo(480, 0.5));
+        wait_for(|| {
+            recorder
+                .status()
+                .device_warnings
+                .contains(&DeviceWarning::DefaultOutputResumed)
+        });
+        assert!(recorder.stop().loopback.frames >= 320);
+        assert!(finished.load(Ordering::Relaxed));
     }
 
     #[test]
