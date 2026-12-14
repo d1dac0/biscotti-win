@@ -37,6 +37,7 @@ pub fn run() {
             access::check_capture_access,
             access::open_capture_settings,
             integration::recording_hotkey,
+            meeting_watch::meeting_app_catalog,
             integration::set_recording_hotkey,
             integration::set_recording_state,
             commands::list_meetings,
