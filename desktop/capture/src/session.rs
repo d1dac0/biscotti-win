@@ -183,6 +183,7 @@ struct ChannelShared {
     silence: Option<SilenceMonitor>,
     silence_warning_active: bool,
     silence_warnings: u32,
+    recovering_output: bool,
     auto_stop: Option<AutoStopController>,
     echo: EchoCancellation,
 }
@@ -203,6 +204,7 @@ impl ChannelShared {
             silence,
             silence_warning_active: false,
             silence_warnings: 0,
+            recovering_output: false,
             auto_stop,
             echo,
         }
@@ -466,11 +468,15 @@ impl DualChannelRecorder {
                 .expect("device warnings poisoned")
                 .clone(),
             devices: self.devices.clone(),
-            auto_stop: loopback
-                .auto_stop
-                .as_ref()
-                .map(|auto_stop| auto_stop.state(now))
-                .unwrap_or(AutoStopState::Waiting),
+            auto_stop: if loopback.recovering_output {
+                AutoStopState::Waiting
+            } else {
+                loopback
+                    .auto_stop
+                    .as_ref()
+                    .map(|auto_stop| auto_stop.state(now))
+                    .unwrap_or(AutoStopState::Waiting)
+            },
             echo_cancellation: microphone.echo,
         }
     }
@@ -568,6 +574,7 @@ fn run_worker(mut context: WorkerContext) {
                     let now = Instant::now();
                     follow.failed_at = Some(now);
                     follow.next_check = now;
+                    lock(&context.shared).recovering_output = true;
                     remember_warning(&follow.warnings, DeviceWarning::DefaultOutputInterrupted);
                 } else {
                     record_error(&context.shared, error.to_string());
@@ -627,6 +634,7 @@ fn follow_default_output(context: &mut WorkerContext) {
     context.channels = format.channels;
     context.resampler = resampler;
     follow.pending_gap.get_or_insert(follow.failed_at.take().unwrap_or(now));
+    lock(&context.shared).recovering_output = true;
 }
 
 fn remember_warning(warnings: &Mutex<Vec<DeviceWarning>>, warning: DeviceWarning) {
@@ -651,6 +659,16 @@ fn process_block(context: &mut WorkerContext, samples: &[f32]) -> Result<()> {
         let gap = (now.saturating_duration_since(start).as_secs_f64() * 16_000.0) as u64;
         if gap > 0 {
             write_gap_fill(context, gap)?;
+        }
+        {
+            let mut shared = lock(&context.shared);
+            if let Some(auto_stop) = shared.auto_stop.as_mut() {
+                if auto_stop.is_enabled() {
+                    auto_stop.set_enabled(false);
+                    auto_stop.set_enabled(true);
+                }
+            }
+            shared.recovering_output = false;
         }
         if let Some(follow) = context.follow_output.as_ref() {
             remember_warning(&follow.warnings, DeviceWarning::DefaultOutputResumed);
@@ -1103,6 +1121,89 @@ mod tests {
         });
         assert!(recorder.stop().loopback.frames >= 320);
         assert!(finished.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn disconnected_default_retries_same_endpoint_without_finalizing_or_auto_stopping() {
+        use std::sync::atomic::AtomicUsize;
+
+        struct RetryEngine {
+            original: Arc<FakeEngine>,
+            replacement: Arc<FakeEngine>,
+            attempts: AtomicUsize,
+            reopen: AtomicBool,
+        }
+
+        impl CaptureEngine for RetryEngine {
+            fn enumerate(&self) -> Result<DeviceSnapshot> {
+                self.original.enumerate()
+            }
+
+            fn open(&self, request: &ChannelRequest) -> Result<Box<dyn CaptureStream>> {
+                if request.kind != CaptureKind::Loopback
+                    || self.attempts.fetch_add(1, Ordering::SeqCst) == 0
+                {
+                    return self.original.open(request);
+                }
+                if !self.reopen.load(Ordering::SeqCst) {
+                    return Err(CaptureError::DeviceUnavailable("test: not ready".into()));
+                }
+                self.replacement.open(request)
+            }
+        }
+
+        let engine = Arc::new(RetryEngine {
+            original: FakeEngine::new(snapshot()),
+            replacement: FakeEngine::new(snapshot()),
+            attempts: AtomicUsize::new(0),
+            reopen: AtomicBool::new(false),
+        });
+        let (mic_sink, _, _) = CollectSink::new();
+        let (sys_sink, samples, finished) = CollectSink::new();
+        let recorder = DualChannelRecorder::start(
+            engine.clone(),
+            RecordingRequest {
+                watch_interval: Duration::from_millis(10),
+                auto_stop_timeout: Duration::from_millis(50),
+                auto_stop_countdown: Duration::from_millis(50),
+                ..fast_request()
+            },
+            Box::new(mic_sink),
+            Box::new(sys_sink),
+        )
+        .unwrap();
+
+        engine.original.feed_loopback(&stereo(480, 0.25));
+        wait_for(|| recorder.status().loopback.frames == 160);
+        let original = lock(&samples).clone();
+        engine.original.close_streams();
+        wait_for(|| engine.attempts.load(Ordering::SeqCst) >= 2);
+        thread::sleep(Duration::from_millis(110));
+        assert_eq!(recorder.status().auto_stop, AutoStopState::Waiting);
+        assert_eq!(*lock(&samples), original);
+        assert!(!finished.load(Ordering::Relaxed));
+
+        engine.reopen.store(true, Ordering::SeqCst);
+        wait_for(|| {
+            engine
+                .replacement
+                .opened_requests()
+                .iter()
+                .any(|req| req.device.endpoint_id() == Some("out"))
+        });
+        engine.replacement.feed_loopback(&stereo(480, 0.5));
+        wait_for(|| recorder.status().loopback.frames >= 320);
+        assert!(lock(&samples).starts_with(&original));
+
+        engine.reopen.store(false, Ordering::SeqCst);
+        let attempts = engine.attempts.load(Ordering::SeqCst);
+        engine.replacement.close_streams();
+        wait_for(|| engine.attempts.load(Ordering::SeqCst) > attempts);
+        let stopping = Instant::now();
+        let summary = recorder.stop();
+        assert!(stopping.elapsed() < Duration::from_secs(1));
+        assert!(finished.load(Ordering::Relaxed));
+        assert!(summary.loopback.frames >= 320);
     }
 
     #[test]
