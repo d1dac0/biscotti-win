@@ -275,6 +275,32 @@ impl MeetingSummary {
     }
 }
 
+/// The source language passed to local speech recognition, not the summary.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpokenLanguage {
+    /// Let Whisper detect the language.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// Recognize English speech.
+    #[serde(rename = "en")]
+    English,
+    /// Recognize Spanish speech.
+    #[serde(rename = "es")]
+    Spanish,
+}
+
+impl SpokenLanguage {
+    /// Whisper language code, or None for detection.
+    pub fn whisper_code(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::English => Some("en"),
+            Self::Spanish => Some("es"),
+        }
+    }
+}
+
 /// One meeting: metadata, tags, summary and transcript.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -291,6 +317,9 @@ pub struct Meeting {
     /// Pipeline position.
     #[serde(default, alias = "processingStatus")]
     pub processing_status: MeetingProcessingStatus,
+    /// Language captured at recording or import; absent on legacy meetings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spoken_language: Option<SpokenLanguage>,
     /// User-facing title; may be empty until the summarizer suggests one.
     #[serde(default, alias = "title")]
     pub title: String,
@@ -325,6 +354,7 @@ impl Meeting {
             started_utc: Utc::now(),
             ended_utc: None,
             processing_status: MeetingProcessingStatus::Complete,
+            spoken_language: None,
             title: title.into(),
             notes: None,
             summary: None,
@@ -480,6 +510,8 @@ impl TagSummary {
 pub struct AppSettings {
     /// Stop recording automatically after sustained system-audio silence.
     pub auto_stop_enabled: bool,
+    /// Catalog IDs whose automatic meeting offers are hidden.
+    pub ignored_meeting_apps: Vec<String>,
     /// Remember named speakers locally between meetings (opt-in).
     pub speaker_memory_enabled: bool,
     /// Chosen microphone, by device index.
@@ -492,6 +524,8 @@ pub struct AppSettings {
     pub speaker_device_id: Option<String>,
     /// Whisper model id; `large-v3-turbo` by default.
     pub whisper_model_id: Option<String>,
+    /// Spoken language of new recordings and imported audio.
+    pub spoken_language: SpokenLanguage,
     /// Ollama model used for summaries.
     pub ollama_model: Option<String>,
     /// Summary length preference: `brief`, `standard` or `detailed`.
@@ -522,12 +556,14 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             auto_stop_enabled: true,
+            ignored_meeting_apps: Vec::new(),
             speaker_memory_enabled: false,
             mic_device_index: None,
             mic_device_name: None,
             mic_device_endpoint_id: None,
             speaker_device_id: None,
             whisper_model_id: Some("large-v3-turbo".to_owned()),
+            spoken_language: SpokenLanguage::Auto,
             ollama_model: Some("gemma3:4b".to_owned()),
             summary_length: "standard".to_owned(),
             summary_guidance: None,

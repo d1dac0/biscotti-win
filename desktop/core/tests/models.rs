@@ -114,6 +114,34 @@ fn settings_defaults_match_the_dotnet_app() {
 fn partial_settings_files_keep_defaults_for_missing_keys() {
     let settings: AppSettings = serde_json::from_str(r#"{ "OllamaModel": "gemma3:12b" }"#).unwrap();
     assert_eq!(settings.ollama_model.as_deref(), Some("gemma3:12b"));
+    assert_eq!(settings.spoken_language, biscotti_core::SpokenLanguage::Auto);
     assert!(settings.auto_stop_enabled);
     assert_eq!(settings.summary_length, "standard");
+}
+
+#[test]
+fn spoken_language_persists_and_rejects_unsupported_values() {
+    use biscotti_core::SpokenLanguage;
+
+    for (value, expected) in [
+        ("auto", SpokenLanguage::Auto),
+        ("en", SpokenLanguage::English),
+        ("es", SpokenLanguage::Spanish),
+    ] {
+        let settings: AppSettings =
+            serde_json::from_value(serde_json::json!({ "SpokenLanguage": value })).unwrap();
+        assert_eq!(settings.spoken_language, expected);
+        assert_eq!(
+            serde_json::to_value(settings).unwrap()["SpokenLanguage"],
+            value
+        );
+        let mut meeting = Meeting::new("Language fixture");
+        meeting.spoken_language = Some(expected);
+        let stored: Meeting =
+            serde_json::from_slice(&serde_json::to_vec(&meeting).unwrap()).unwrap();
+        assert_eq!(stored.spoken_language, Some(expected));
+    }
+    let legacy: Meeting = serde_json::from_str(r#"{ "Title": "Old meeting" }"#).unwrap();
+    assert_eq!(legacy.spoken_language, None);
+    assert!(serde_json::from_str::<AppSettings>(r#"{ "SpokenLanguage": "invalid" }"#).is_err());
 }

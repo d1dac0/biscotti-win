@@ -5,6 +5,7 @@ import {
   downloadModel,
   getSettings,
   listModels,
+  meetingAppCatalog,
   saveSettings,
   settingsAvailable,
   type AppSettingsJson,
@@ -61,6 +62,11 @@ export function Settings() {
   const [vocabularySaved, setVocabularySaved] = useState(false);
   const [update, setUpdate] = useState<UpdateCheck | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [promptApps, setPromptApps] = useState<Array<[string, string]>>([]);
+  const [savingPromptApps, setSavingPromptApps] = useState(false);
+  const ignoredPromptApps = Array.isArray(appSettings?.IgnoredMeetingApps)
+    ? appSettings.IgnoredMeetingApps
+    : [];
 
   useEffect(() => {
     void recordingHotkey().then((value) => {
@@ -71,6 +77,9 @@ export function Settings() {
     });
     if (!settingsAvailable()) return;
     let unlisten: (() => void) | undefined;
+    void meetingAppCatalog()
+      .then(setPromptApps)
+      .catch((reason) => setError(String(reason)));
     void listModels()
       .then(setModels)
       .catch((reason) => setError(String(reason)));
@@ -311,6 +320,27 @@ export function Settings() {
                 </div>
               </div>
               <div className="settings-row settings-row-column">
+                <label className="settings-model">
+                  <span className="settings-row-title">Spoken language</span>
+                  <select
+                    aria-label="Spoken language"
+                    className="settings-select"
+                    disabled={!appSettings}
+                    value={(appSettings?.SpokenLanguage as string) ?? "auto"}
+                    onChange={(event) =>
+                      void updateSettings({ SpokenLanguage: event.target.value })
+                    }
+                  >
+                    <option value="auto">Auto (detect)</option>
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+                <span className="settings-row-detail">
+                  Applies to new recordings and audio imports, not summaries.
+                </span>
+              </div>
+              <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Transcription models</span>
                 {models === null ? (
                   <span className="settings-row-detail">
@@ -408,6 +438,32 @@ export function Settings() {
                     in a protected file on this PC; turning this off deletes it.
                   </span>
                 </label>
+              </div>
+              <div className="settings-row settings-row-column">
+                <span className="settings-row-title">Ignore meeting prompts</span>
+                <span className="settings-row-detail">
+                  Selected apps won’t appear as meeting offers. You can still
+                  record manually.
+                </span>
+                {promptApps.map(([id, name]) => (
+                  <label className="settings-check" key={id}>
+                    <input
+                      type="checkbox"
+                      disabled={!appSettings || savingPromptApps}
+                      checked={ignoredPromptApps.includes(id)}
+                      onChange={(event) => {
+                        const next = event.target.checked
+                          ? [...ignoredPromptApps, id]
+                          : ignoredPromptApps.filter((item) => item !== id);
+                        setSavingPromptApps(true);
+                        void updateSettings({ IgnoredMeetingApps: next }).finally(
+                          () => setSavingPromptApps(false),
+                        );
+                      }}
+                    />
+                    <span>{name}</span>
+                  </label>
+                ))}
               </div>
               <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Updates</span>

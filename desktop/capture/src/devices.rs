@@ -10,7 +10,7 @@
 //!   connected choice);
 //! * an explicit output must exist — there is no silent fallback to a different
 //!   speaker;
-//! * a recording never switches devices: changes produce warnings instead.
+//! * only whole-device loopback on the default output follows changes in-session.
 
 use std::collections::HashSet;
 
@@ -175,6 +175,10 @@ pub enum DeviceWarning {
     OutputLost,
     /// The Windows default output changed while following the default.
     DefaultOutputChanged,
+    /// A default output change can leave a gap in the recording.
+    DefaultOutputInterrupted,
+    /// System audio arrived after switching to the new default output.
+    DefaultOutputResumed,
     /// Enumeration itself failed.
     EnumerationFailed,
     /// Per-app capture failed and whole-device loopback took over.
@@ -193,6 +197,12 @@ impl DeviceWarning {
             }
             Self::DefaultOutputChanged => {
                 "Windows default output changed. This recording stays on the original output. Stop and choose devices to capture the new output."
+            }
+            Self::DefaultOutputInterrupted => {
+                "Windows default output changed. System audio may have a gap."
+            }
+            Self::DefaultOutputResumed => {
+                "System audio resumed on the Windows default output."
             }
             Self::EnumerationFailed => {
                 "Audio device availability could not be checked. Check Windows sound settings before continuing."
