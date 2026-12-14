@@ -130,6 +130,7 @@ pub fn import_audio(shell: State<ShellStore>, path: String) -> Result<Imported, 
         ));
     }
 
+    let spoken_language = shell.store.load_settings().spoken_language;
     let (samples, rate, channels) = decode_audio(path)?;
     let source_seconds = samples.len() as f64 / (rate as f64 * channels as f64);
     let pcm = to_speech_pcm(&samples, rate, channels)?;
@@ -140,6 +141,7 @@ pub fn import_audio(shell: State<ShellStore>, path: String) -> Result<Imported, 
         .map(str::to_string)
         .unwrap_or_else(|| "Imported audio".to_string());
     let mut meeting = Meeting::new(title);
+    meeting.spoken_language = Some(spoken_language);
     meeting.processing_status = MeetingProcessingStatus::TranscriptionPending;
     meeting.summary = Some(format!(
         "Imported audio ({:.0} s). Transcription has not run yet.",

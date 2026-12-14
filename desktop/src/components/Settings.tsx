@@ -320,6 +320,27 @@ export function Settings() {
                 </div>
               </div>
               <div className="settings-row settings-row-column">
+                <label className="settings-model">
+                  <span className="settings-row-title">Spoken language</span>
+                  <select
+                    aria-label="Spoken language"
+                    className="settings-select"
+                    disabled={!appSettings}
+                    value={(appSettings?.SpokenLanguage as string) ?? "auto"}
+                    onChange={(event) =>
+                      void updateSettings({ SpokenLanguage: event.target.value })
+                    }
+                  >
+                    <option value="auto">Auto (detect)</option>
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+                <span className="settings-row-detail">
+                  Applies to new recordings and audio imports, not summaries.
+                </span>
+              </div>
+              <div className="settings-row settings-row-column">
                 <span className="settings-row-title">Transcription models</span>
                 {models === null ? (
                   <span className="settings-row-detail">

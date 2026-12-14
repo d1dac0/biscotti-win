@@ -7,7 +7,7 @@
 use std::path::Path;
 
 use biscotti_core::models::{Transcript, TranscriptSegment};
-use biscotti_core::EncryptedAudioReader;
+use biscotti_core::{AppSettings, EncryptedAudioReader, Meeting};
 use biscotti_transcription::diarization::{assign_speaker_keys, AcousticEmbedder};
 use biscotti_transcription::engine::{TranscribeOptions, Transcriber};
 use biscotti_transcription::live::{AudioWindowSource, LiveChannel, LiveWorker};
@@ -158,6 +158,19 @@ pub(crate) fn read_pcm_i16(path: &Path) -> Vec<i16> {
     }
 }
 
+/// Shares recognition options across live capture and saved-audio processing.
+pub(crate) fn meeting_options(settings: &AppSettings, meeting: &Meeting) -> TranscribeOptions {
+    TranscribeOptions {
+        language: meeting
+            .spoken_language
+            .unwrap_or(settings.spoken_language)
+            .whisper_code()
+            .map(str::to_owned),
+        initial_prompt: build_initial_prompt(settings.local_vocabulary.as_deref()),
+        ..TranscribeOptions::default()
+    }
+}
+
 /// Transcribes a saved meeting from its encrypted audio and saves the result.
 #[tauri::command(async)]
 pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transcribed, String> {
@@ -184,11 +197,7 @@ pub fn transcribe_meeting(shell: State<ShellStore>, id: String) -> Result<Transc
     let mic = EncryptedWindowSource::open(&dir.join("mic.wav"))?;
     let system = EncryptedWindowSource::open(&dir.join("sys.wav"))?;
 
-    let options = TranscribeOptions {
-        language: None,
-        initial_prompt: build_initial_prompt(settings.local_vocabulary.as_deref()),
-        ..TranscribeOptions::default()
-    };
+    let options = meeting_options(&settings, &meeting);
     let mut lines = drain(engine, mic, system, options).map_err(|e| e.to_string())?;
     // Diarize the system channel against its saved audio; mic lines stay You.
     let system_pcm = read_pcm_i16(&dir.join("sys.wav"));
@@ -230,6 +239,32 @@ mod tests {
     use super::*;
     use biscotti_core::{new_channel_id, new_meeting_key, EncryptedAudioWriter, Store};
     use biscotti_transcription::engine::FakeTranscriber;
+
+    #[test]
+    fn new_meetings_keep_their_language_including_explicit_auto() {
+        use biscotti_core::SpokenLanguage;
+
+        let settings = AppSettings {
+            spoken_language: SpokenLanguage::English,
+            ..AppSettings::default()
+        };
+        let mut meeting = Meeting::new("Language fixture");
+
+        // Older records use the current preference, but a recorded/imported
+        // choice is stable even if Settings changes before the final pass.
+        assert_eq!(
+            meeting_options(&settings, &meeting).language.as_deref(),
+            Some("en")
+        );
+        meeting.spoken_language = Some(SpokenLanguage::Spanish);
+        assert_eq!(
+            meeting_options(&settings, &meeting).language.as_deref(),
+            Some("es")
+        );
+        meeting.spoken_language = Some(SpokenLanguage::Auto);
+        assert_eq!(meeting_options(&settings, &meeting).language, None);
+        assert!(!meeting_options(&settings, &meeting).translate);
+    }
 
     fn write_channel(path: &Path, pcm: &[u8]) {
         let mut writer =
