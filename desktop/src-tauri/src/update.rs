@@ -24,37 +24,34 @@ pub struct UpdateCheckDto {
     pub message: String,
 }
 
-/// Numeric version parts, ignoring a leading `v` and any pre-release suffix.
-pub fn version_parts(version: &str) -> Vec<u64> {
-    let core = version
-        .trim()
-        .trim_start_matches(['v', 'V'])
-        .split(['-', '+'])
-        .next()
-        .unwrap_or("");
-    core.split('.')
+/// Numeric components of a published desktop tag or local package version.
+fn version_parts(version: &str) -> Option<Vec<u64>> {
+    let version = version.trim();
+    let version = version
+        .strip_prefix("desktop-v")
+        .or_else(|| version.strip_prefix('v'))
+        .or_else(|| version.strip_prefix('V'))
+        .unwrap_or(version);
+    let core = version.split(['-', '+']).next()?;
+    let parts: Vec<u64> = core
+        .split('.')
         .map(|part| {
-            part.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-                .parse()
-                .unwrap_or(0)
+            if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            part.parse().ok()
         })
-        .collect()
+        .collect::<Option<_>>()?;
+    (parts.len() >= 2 && parts.len() <= 3).then_some(parts)
 }
 
-/// True when `latest` is a newer release than `current`.
-pub fn is_newer(current: &str, latest: &str) -> bool {
-    let current = version_parts(current);
-    let latest = version_parts(latest);
-    for index in 0..current.len().max(latest.len()) {
-        let old = current.get(index).copied().unwrap_or(0);
-        let new = latest.get(index).copied().unwrap_or(0);
-        if old != new {
-            return new > old;
-        }
-    }
-    false
+/// Compare numeric versions, or return None for an unsupported version tag.
+fn is_newer(current: &str, latest: &str) -> Option<bool> {
+    let mut current = version_parts(current)?;
+    let mut latest = version_parts(latest)?;
+    current.resize(3, 0);
+    latest.resize(3, 0);
+    Some(latest > current)
 }
 
 fn fetch_latest() -> Result<UpdateCheckDto, String> {
@@ -94,7 +91,8 @@ fn fetch_latest() -> Result<UpdateCheckDto, String> {
         .and_then(|value| value.as_str())
         .unwrap_or(RELEASES_PAGE)
         .to_string();
-    let available = is_newer(CURRENT_VERSION, &tag);
+    let available = is_newer(CURRENT_VERSION, &tag)
+        .ok_or_else(|| "GitHub returned an unsupported desktop release version.".to_string())?;
     Ok(UpdateCheckDto {
         current: CURRENT_VERSION.to_string(),
         latest: Some(tag.clone()),
@@ -131,19 +129,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn version_parts_ignore_prefix_and_suffix() {
-        assert_eq!(version_parts("v0.1.2"), vec![0, 1, 2]);
-        assert_eq!(version_parts("1.2.3-beta.4"), vec![1, 2, 3]);
-        assert_eq!(version_parts("1.2"), vec![1, 2]);
+    fn parses_desktop_and_legacy_version_formats() {
+        assert_eq!(version_parts("desktop-v0.1.2"), Some(vec![0, 1, 2]));
+        assert_eq!(version_parts("v0.1.2"), Some(vec![0, 1, 2]));
+        assert_eq!(version_parts("1.2.3-beta.4"), Some(vec![1, 2, 3]));
+        assert_eq!(version_parts("1.2"), Some(vec![1, 2]));
     }
 
     #[test]
-    fn newer_versions_are_detected() {
-        assert!(is_newer("0.1.0", "v0.1.1"));
-        assert!(is_newer("0.1.0", "0.2"));
-        assert!(is_newer("1.2.3", "1.3.0"));
-        assert!(!is_newer("0.1.1", "0.1.0"));
-        assert!(!is_newer("1.0.0", "v1.0.0"));
-        assert!(!is_newer("1.0.0", "1.0.0-beta.1"));
+    fn compares_numeric_versions_in_real_desktop_tags() {
+        assert_eq!(is_newer("0.1.0", "desktop-v0.1.1"), Some(true));
+        assert_eq!(is_newer("0.1.0", "desktop-v0.1.0"), Some(false));
+        assert_eq!(is_newer("0.1.1", "desktop-v0.1.0"), Some(false));
+        assert_eq!(is_newer("0.9.0", "desktop-v0.10.0"), Some(true));
+        assert_eq!(is_newer("0.1.0", "v0.2"), Some(true));
+        assert_eq!(is_newer("0.2.0", "0.2"), Some(false));
+    }
+
+    #[test]
+    fn unsupported_tags_are_not_reported_as_up_to_date() {
+        for tag in ["", "desktop-v", "desktop-v0.x.1", "desktop-v0.1.2oops", "other-v1.0.0"] {
+            assert_eq!(is_newer("0.1.0", tag), None, "{tag}");
+        }
     }
 }
