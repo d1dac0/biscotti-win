@@ -1,9 +1,10 @@
 # Biscotti
 
-Private meeting transcription and summaries for Windows, built with Rust and
-Tauri. Biscotti records your microphone and the meeting audio separately,
-transcribes speech on your PC, and can summarize the result with a local
-language model.
+Biscotti for Windows is a Rust and Tauri port of
+[Biscotti for macOS](https://github.com/scosman/Biscotti), originally created by
+[Steve Cosman](https://github.com/scosman). It records your microphone and
+meeting audio separately, transcribes speech on your PC, and can summarize the
+result with a local language model.
 
 **Your meetings stay on your PC.** No account is required, no bot joins the
 call, and audio, transcripts, summaries and models are never uploaded. Network
@@ -77,9 +78,11 @@ Calendar credentials and subscription links are stored through the same
 DPAPI-protected envelope. Nothing is sent to a server; the only local service
 used is Ollama at `127.0.0.1:11434`.
 
-## Licence note
+## Upstream credit and licence
 
-The UI follows the design of the macOS Biscotti app. Its licence
-(PolyForm Perimeter 1.0.1) treats a port to another platform as competing, so
-this port is for local/personal use; distribution needs the original author's
-permission.
+The original [Biscotti for macOS](https://github.com/scosman/Biscotti) is
+copyright Steve Cosman and is licensed under
+[PolyForm Perimeter 1.0.1](https://github.com/scosman/Biscotti/blob/f5f08c9c7cfb9811efcdb666bf65f9085cadcf6a/LICENSE.md).
+The licence restricts providing competing products to others, even if a
+competing product is free or ported to another platform. This Windows port is
+for local/personal use; distribution requires the original author's permission.
