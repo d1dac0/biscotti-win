@@ -276,6 +276,7 @@ struct FollowOutput {
     buffer_duration: Duration,
     warnings: Arc<Mutex<Vec<DeviceWarning>>>,
     pending_gap: Option<Instant>,
+    failed_at: Option<Instant>,
 }
 
 /// Runs a microphone and a loopback channel for one recording.
@@ -415,6 +416,7 @@ impl DualChannelRecorder {
                     next_check: Instant::now(),
                     buffer_duration: request.buffer_duration,
                     pending_gap: None,
+                    failed_at: None,
                 }),
             },
             Arc::clone(&loopback_shared),
@@ -549,6 +551,10 @@ fn run_worker(mut context: WorkerContext) {
             break;
         }
         follow_default_output(&mut context);
+        if context.follow_output.as_ref().is_some_and(|follow| follow.failed_at.is_some()) {
+            thread::sleep(Duration::from_millis(10));
+            continue;
+        }
         match context.stream.read(&mut raw, context.read_timeout) {
             Ok(0) => continue,
             Ok(count) => {
@@ -558,8 +564,15 @@ fn run_worker(mut context: WorkerContext) {
                 }
             }
             Err(error) => {
-                record_error(&context.shared, error.to_string());
-                break;
+                if let Some(follow) = context.follow_output.as_mut() {
+                    let now = Instant::now();
+                    follow.failed_at = Some(now);
+                    follow.next_check = now;
+                    remember_warning(&follow.warnings, DeviceWarning::DefaultOutputInterrupted);
+                } else {
+                    record_error(&context.shared, error.to_string());
+                    break;
+                }
             }
         }
     }
@@ -585,7 +598,7 @@ fn follow_default_output(context: &mut WorkerContext) {
     let Some(output) = devices::resolve_output(&DeviceSelection::Default, &snapshot) else {
         return;
     };
-    if output.endpoint_id == context.stream.device_id() {
+    if output.endpoint_id == context.stream.device_id() && follow.failed_at.is_none() {
         return;
     }
     let request = ChannelRequest {
@@ -613,7 +626,7 @@ fn follow_default_output(context: &mut WorkerContext) {
     context.stream = next;
     context.channels = format.channels;
     context.resampler = resampler;
-    follow.pending_gap.get_or_insert(now);
+    follow.pending_gap.get_or_insert(follow.failed_at.take().unwrap_or(now));
 }
 
 fn remember_warning(warnings: &Mutex<Vec<DeviceWarning>>, warning: DeviceWarning) {
@@ -1033,7 +1046,29 @@ mod tests {
 
     #[test]
     fn default_output_switch_keeps_recording_and_the_same_sink() {
-        let engine = FakeEngine::new(snapshot());
+        struct SwitchingEngine {
+            old: Arc<FakeEngine>,
+            new: Arc<FakeEngine>,
+        }
+
+        impl CaptureEngine for SwitchingEngine {
+            fn enumerate(&self) -> Result<DeviceSnapshot> {
+                self.old.enumerate()
+            }
+
+            fn open(&self, request: &ChannelRequest) -> Result<Box<dyn CaptureStream>> {
+                if request.device.endpoint_id() == Some("new-out") {
+                    self.new.open(request)
+                } else {
+                    self.old.open(request)
+                }
+            }
+        }
+
+        let engine = Arc::new(SwitchingEngine {
+            old: FakeEngine::new(snapshot()),
+            new: FakeEngine::new(snapshot()),
+        });
         let (mic_sink, _, _) = CollectSink::new();
         let (sys_sink, _, finished) = CollectSink::new();
         let recorder = DualChannelRecorder::start(
@@ -1046,7 +1081,7 @@ mod tests {
             Box::new(sys_sink),
         )
         .unwrap();
-        engine.feed_loopback(&stereo(480, 0.25));
+        engine.old.feed_loopback(&stereo(480, 0.25));
         wait_for(|| recorder.status().loopback.frames == 160);
         let mut changed = snapshot();
         changed.default_output = Some("new-out".into());
@@ -1054,12 +1089,12 @@ mod tests {
             endpoint_id: "new-out".into(),
             name: "New output".into(),
         });
-        engine.set_snapshot(changed);
-        wait_for(|| engine.opened_requests().iter().any(|request| {
+        engine.old.set_snapshot(changed);
+        wait_for(|| engine.new.opened_requests().iter().any(|request| {
             request.kind == CaptureKind::Loopback && request.device.endpoint_id() == Some("new-out")
         }));
         assert!(!finished.load(Ordering::Relaxed));
-        engine.feed_loopback(&stereo(480, 0.5));
+        engine.new.feed_loopback(&stereo(480, 0.5));
         wait_for(|| {
             recorder
                 .status()
