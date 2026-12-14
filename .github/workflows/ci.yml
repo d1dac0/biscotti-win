@@ -7,13 +7,14 @@ on:
 jobs:
   rust:
     runs-on: windows-latest
-    env:
-      # Short target path: whisper.cpp's CMake build hits the Windows
-      # long-path limit under MSBuild with the default layout.
-      CARGO_TARGET_DIR: ${{ runner.temp }}\target
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # whisper.cpp's CMake build needs a short path on Windows.
+      - name: Set short Cargo target directory
+        shell: pwsh
+        run: |
+          "CARGO_TARGET_DIR=$(Join-Path $env:RUNNER_TEMP target)" >> $env:GITHUB_ENV
       - name: Test the crates
         shell: pwsh
         run: |
