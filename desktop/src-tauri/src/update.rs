@@ -148,7 +148,13 @@ mod tests {
 
     #[test]
     fn unsupported_tags_are_not_reported_as_up_to_date() {
-        for tag in ["", "desktop-v", "desktop-v0.x.1", "desktop-v0.1.2oops", "other-v1.0.0"] {
+        for tag in [
+            "",
+            "desktop-v",
+            "desktop-v0.x.1",
+            "desktop-v0.1.2oops",
+            "other-v1.0.0",
+        ] {
             assert_eq!(is_newer("0.1.0", tag), None, "{tag}");
         }
     }
