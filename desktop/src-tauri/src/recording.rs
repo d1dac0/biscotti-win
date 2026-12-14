@@ -20,7 +20,6 @@ use biscotti_core::{new_channel_id, new_meeting_key, EncryptedAudioWriter, Meeti
 use biscotti_transcription::engine::{TranscribeOptions, Transcriber};
 use biscotti_transcription::live::{AudioWindowSource, LiveChannel, LiveWorker};
 use biscotti_transcription::models::{ModelStore, WhisperModel};
-use biscotti_transcription::prompt::build_initial_prompt;
 use biscotti_transcription::transcript::TranscriptLine;
 use biscotti_transcription::whisper_engine::WhisperEngine;
 use biscotti_transcription::WhisperRuntime;
@@ -30,7 +29,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 
 use crate::commands::ShellStore;
-use crate::transcription::{merge_channel_lines, to_core_segments, EncryptedWindowSource};
+use crate::transcription::{
+    merge_channel_lines, meeting_options, to_core_segments, EncryptedWindowSource,
+};
 
 /// Event carrying one live transcript line.
 pub const LIVE_LINE_EVENT: &str = "transcription://line";
@@ -248,7 +249,9 @@ pub fn start_recording(
     }
     let watch_app = app.clone();
 
+    let settings = shell.store.load_settings();
     let mut meeting = Meeting::new(title.unwrap_or_else(|| "New meeting".to_string()));
+    meeting.spoken_language = Some(settings.spoken_language);
     meeting.processing_status = MeetingProcessingStatus::Recording;
     shell
         .store
@@ -269,7 +272,6 @@ pub fn start_recording(
         .map_err(|error| format!("Could not open the system audio file: {error}"))?;
 
     // The auto-stop preference applies from the first second of the recording.
-    let settings = shell.store.load_settings();
     let request = RecordingRequest {
         auto_stop_enabled: settings.auto_stop_enabled,
         process_id,
@@ -302,11 +304,7 @@ pub fn start_recording(
             dir,
             models.model_path(model),
             WhisperRuntime::from_setting(settings.whisper_runtime.as_deref()),
-            TranscribeOptions {
-                language: None,
-                initial_prompt: build_initial_prompt(settings.local_vocabulary.as_deref()),
-                ..TranscribeOptions::default()
-            },
+            meeting_options(&settings, &meeting),
         )
     });
 

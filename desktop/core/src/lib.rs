@@ -57,7 +57,8 @@ pub use crate::crypto::{
     LEGACY_PREFIX,
 };
 pub use crate::models::{
-    AppSettings, CaptureStatus, Meeting, MeetingProcessingStatus, MeetingSummary, Tag, TagSummary,
+    AppSettings, CaptureStatus, Meeting, MeetingProcessingStatus, MeetingSummary, SpokenLanguage, Tag,
+    TagSummary,
     TimestampedNote, Transcript, TranscriptSegment, MAX_TAGS_PER_MEETING, MAX_TAG_LENGTH,
 };
 pub use crate::search::{search, SearchField, SearchHit};
