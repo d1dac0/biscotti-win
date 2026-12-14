@@ -480,6 +480,8 @@ impl TagSummary {
 pub struct AppSettings {
     /// Stop recording automatically after sustained system-audio silence.
     pub auto_stop_enabled: bool,
+    /// Catalog IDs whose automatic meeting offers are hidden.
+    pub ignored_meeting_apps: Vec<String>,
     /// Remember named speakers locally between meetings (opt-in).
     pub speaker_memory_enabled: bool,
     /// Chosen microphone, by device index.
@@ -522,6 +524,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             auto_stop_enabled: true,
+            ignored_meeting_apps: Vec::new(),
             speaker_memory_enabled: false,
             mic_device_index: None,
             mic_device_name: None,

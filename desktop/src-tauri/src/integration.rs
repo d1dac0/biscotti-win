@@ -93,6 +93,7 @@ pub struct IntegrationState {
     auto_stop_item: Mutex<Option<MenuItem<Wry>>>,
     keep_item: Mutex<Option<MenuItem<Wry>>>,
     meeting_apps: Mutex<Vec<meeting_watch::MeetingApp>>,
+    manual_meeting_apps: Mutex<Vec<meeting_watch::MeetingApp>>,
     upcoming_offers: Mutex<HashMap<String, String>>,
     last_auto_stop: Mutex<Option<u64>>,
     last_hotkey_press: Mutex<Option<Instant>>,
@@ -107,6 +108,7 @@ impl Default for IntegrationState {
             auto_stop_item: Mutex::new(None),
             keep_item: Mutex::new(None),
             meeting_apps: Mutex::new(Vec::new()),
+            manual_meeting_apps: Mutex::new(Vec::new()),
             upcoming_offers: Mutex::new(HashMap::new()),
             last_auto_stop: Mutex::new(None),
             last_hotkey_press: Mutex::new(None),
@@ -197,6 +199,28 @@ fn build_menu(app: &AppHandle) -> tauri::Result<TrayMenu> {
         }
     };
 
+    let manual_items: Vec<MenuItem<Wry>> = lock(&state.manual_meeting_apps)
+        .iter()
+        .map(|running| {
+            MenuItem::with_id(
+                app,
+                format!("meeting-app-manual:{}", running.process_id),
+                &running.name,
+                true,
+                None::<&str>,
+            )
+        })
+        .collect::<tauri::Result<_>>()?;
+    let manual_apps = if manual_items.is_empty() {
+        None
+    } else {
+        let refs: Vec<&dyn IsMenuItem<Wry>> = manual_items
+            .iter()
+            .map(|item| item as &dyn IsMenuItem<Wry>)
+            .collect();
+        Some(Submenu::with_items(app, "Record a specific app", true, &refs)?)
+    };
+
     let offers = crate::calendar::tray_offers(app);
     *lock(&state.upcoming_offers) = offers
         .iter()
@@ -235,6 +259,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<TrayMenu> {
     let mut items: Vec<&dyn IsMenuItem<Wry>> = vec![&show, &toggle];
     if let Some(item) = meeting_item.as_ref() {
         items.push(item);
+    }
+    if let Some(submenu) = manual_apps.as_ref() {
+        items.push(submenu);
     }
     if let Some(submenu) = upcoming.as_ref() {
         items.push(submenu);
@@ -322,6 +349,26 @@ fn create_tray(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
             let id = event.id.as_ref();
+            if let Some(value) = id.strip_prefix("meeting-app-manual:") {
+                if let Ok(pid) = value.parse::<u32>() {
+                    let state = app.state::<IntegrationState>();
+                    let running = lock(&state.manual_meeting_apps)
+                        .iter()
+                        .find(|running| running.process_id == pid)
+                        .cloned();
+                    if let Some(running) = running {
+                        let _ = app.emit(
+                            START_EVENT,
+                            StartOffer {
+                                title: format!("{} meeting", running.name),
+                                process_id: Some(pid),
+                            },
+                        );
+                        show_main(app);
+                    }
+                }
+                return;
+            }
             if let Some(event_id) = id.strip_prefix("event:") {
                 let state = app.state::<IntegrationState>();
                 if let Some(title) = lock(&state.upcoming_offers).get(event_id).cloned() {
@@ -452,13 +499,22 @@ pub fn start_tray(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         .name("biscotti-meeting-watch".to_string())
         .spawn(move || {
             let mut previous: Vec<meeting_watch::MeetingApp> = Vec::new();
+            let mut previous_manual: Vec<meeting_watch::MeetingApp> = Vec::new();
             loop {
-                let apps = meeting_watch::detect_running();
-                if apps != previous {
+                let ignored = handle
+                    .state::<crate::commands::ShellStore>()
+                    .store
+                    .load_settings()
+                    .ignored_meeting_apps;
+                let manual_apps = meeting_watch::detect_running();
+                let apps = meeting_watch::filter_offers(manual_apps.clone(), &ignored);
+                if apps != previous || manual_apps != previous_manual {
                     previous = apps.clone();
+                    previous_manual = manual_apps.clone();
                     {
                         let state = handle.state::<IntegrationState>();
                         *lock(&state.meeting_apps) = apps.clone();
+                        *lock(&state.manual_meeting_apps) = manual_apps;
                     }
                     refresh_tray(&handle);
                     let names: Vec<String> =

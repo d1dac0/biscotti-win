@@ -59,3 +59,7 @@ export async function saveSettings(
 ): Promise<AppSettingsJson> {
   return invokeCommand<AppSettingsJson>("save_settings", { settings });
 }
+/** Known app ids and display names for the prompt ignore list. */
+export function meetingAppCatalog(): Promise<Array<[string, string]>> {
+  return invokeCommand<Array<[string, string]>>("meeting_app_catalog");
+}

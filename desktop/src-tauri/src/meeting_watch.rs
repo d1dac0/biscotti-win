@@ -81,12 +81,49 @@ pub fn detect_running() -> Vec<MeetingApp> {
     detect(&running_processes())
 }
 
+/// Stable ids are the first executable in each catalog entry, shared by aliases.
+fn catalog_id(executables: &[&'static str]) -> &'static str {
+    executables[0]
+}
+
+/// Catalog of apps selectable in the meeting prompt settings.
+#[tauri::command]
+pub fn meeting_app_catalog() -> Vec<(&'static str, &'static str)> {
+    KNOWN_APPS
+        .iter()
+        .map(|(name, executables)| (catalog_id(executables), *name))
+        .collect()
+}
+
+/// Apply preferences only to meeting offers, never to the capture source list.
+pub fn filter_offers(apps: Vec<MeetingApp>, ignored: &[String]) -> Vec<MeetingApp> {
+    apps.into_iter()
+        .filter(|app| {
+            !KNOWN_APPS.iter().any(|(_, executables)| {
+                executables.contains(&app.process.as_str())
+                    && ignored.iter().any(|id| id == catalog_id(executables))
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn process(name: &str, id: u32) -> (String, u32) {
         (name.to_string(), id)
+    }
+
+    #[test]
+    fn ignored_app_hides_both_aliases_and_preserves_other_offers() {
+        for alias in ["ms-teams.exe", "teams.exe"] {
+            let all = detect(&[process(alias, 10), process("zoom.exe", 7)]);
+            let visible = filter_offers(all.clone(), &["ms-teams.exe".to_string()]);
+            assert_eq!(visible.len(), 1);
+            assert_eq!(visible[0].name, "Zoom");
+            assert_eq!(filter_offers(all.clone(), &[]), all);
+        }
     }
 
     #[test]
