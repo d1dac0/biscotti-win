@@ -70,6 +70,19 @@ Package a per-user ZIP (signed when the signing secrets are present):
 ./tools/package-desktop.ps1 -Version 0.1.0
 ```
 
+To build a GPU version that runs Whisper on an NVIDIA card, install the CUDA
+toolkit and add `-Cuda`. The output is
+`desktop/dist/Biscotti-<version>-win-x64-cuda.zip`, with the CUDA runtime DLLs
+next to `Biscotti.exe`. The script opens the Visual Studio Developer shell by
+itself, so a plain PowerShell window is enough:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\package-desktop.ps1 -Version 0.1.0 -Cuda
+```
+
+Unzip it, for example to `%LOCALAPPDATA%\Programs\Biscotti`, run
+`Biscotti.exe`, and set Settings > Whisper runtime to Auto or GPU.
+
 ## Data and privacy
 
 Meetings live in `%LOCALAPPDATA%\BiscottiWin` (protected meeting records and

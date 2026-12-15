@@ -16,9 +16,31 @@ short `RUNNING.txt`, produced by `tools/package-desktop.ps1` into
 - Meeting data stays in `%LOCALAPPDATA%\BiscottiWin`, so upgrades replace the
   exe and keep the data.
 
-The build needs the MSVC C++ toolchain and CMake for whisper.cpp; run the
-script from a Visual Studio Developer shell (or with VS's CMake and Ninja on
-`PATH`).
+The build needs the MSVC C++ toolchain and CMake for whisper.cpp. The script
+enters the Visual Studio Developer environment through vswhere when it isn't
+already in one.
+
+## GPU (CUDA) ZIP
+
+`tools/package-desktop.ps1 -Cuda` builds `--features cuda` and produces
+`Biscotti-<version>-win-x64-cuda.zip` next to the CPU ZIP.
+
+- **The CUDA runtime ships in the ZIP:** `cudart64_*`, `cublas64_*` and
+  `cublasLt64_*` from the toolkit are copied next to `Biscotti.exe`. The exe
+  imports them at load time, so without them it wouldn't start unless the
+  toolkit's `bin\x64` folder was on `PATH`. These libraries are on NVIDIA's
+  redistributable list. The NVIDIA driver (`nvcuda.dll`) is not shipped; the
+  user's driver provides it.
+- **Ninja is the CMake generator** for CUDA builds. The Visual Studio
+  generator fails with an empty `CudaToolkitDir` (found in #193).
+- **The ZIP is large:** cuBLAS adds several hundred MB. That cost is why the
+  CPU ZIP stays the default, and the GPU ZIP is an opt-in build.
+
+Alternatives considered: requiring the toolkit's `bin\x64` on `PATH` (it
+breaks a double-click launch, and `PATH` order isn't under our control);
+linking CUDA statically (whisper-rs/ggml link the CUDA libraries dynamically
+on Windows); building through `tauri dev` (that's a developer loop, not a
+standalone exe).
 
 ## Alternatives
 
