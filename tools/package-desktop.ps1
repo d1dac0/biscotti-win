@@ -54,13 +54,16 @@ if (-not $SkipBuild) {
         if ($LASTEXITCODE -ne 0) { throw "The frontend build failed." }
     } finally { Pop-Location }
 
+    # custom-protocol makes the exe serve its bundled UI instead of the dev server.
+    $features = @("custom-protocol")
     $cargoArgs = @("build", "--release")
     if ($Cuda) {
         # The Visual Studio CMake generator can't find the CUDA toolkit; Ninja can.
         $env:CMAKE_GENERATOR = "Ninja"
         $env:PATH = "$cudaBin;$env:PATH"
-        $cargoArgs += @("--features", "cuda")
+        $features += "cuda"
     }
+    $cargoArgs += @("--features", ($features -join ","))
     Push-Location (Join-Path $desktop "src-tauri")
     try {
         cargo @cargoArgs
