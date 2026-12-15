@@ -99,7 +99,7 @@ pub fn settings_uri(kind: &str) -> Option<&'static str> {
 #[tauri::command]
 pub fn open_capture_settings(kind: String) -> Result<(), String> {
     let uri = settings_uri(&kind).ok_or_else(|| format!("Unknown settings target: {kind}"))?;
-    std::process::Command::new("cmd.exe")
+    crate::process::hidden_command("cmd.exe")
         .args(["/C", "start", "", uri])
         .spawn()
         .map(|_| ())

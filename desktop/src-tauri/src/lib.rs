@@ -12,6 +12,7 @@ mod import;
 mod integration;
 mod meeting_watch;
 mod playback;
+mod process;
 mod recording;
 mod settings;
 mod speaker_memory;
