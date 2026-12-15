@@ -117,7 +117,7 @@ pub async fn check_for_updates() -> Result<UpdateCheckDto, String> {
 /// Opens the releases page in the default browser.
 #[tauri::command]
 pub fn open_releases_page() -> Result<(), String> {
-    std::process::Command::new("cmd.exe")
+    crate::process::hidden_command("cmd.exe")
         .args(["/C", "start", "", RELEASES_PAGE])
         .spawn()
         .map(|_| ())
