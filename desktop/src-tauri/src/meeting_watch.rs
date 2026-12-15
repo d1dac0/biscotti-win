@@ -6,7 +6,7 @@
 //! recording by itself.
 
 #[cfg(windows)]
-use std::process::Command;
+use crate::process::hidden_command;
 
 /// A meeting application found running.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub fn parse_tasklist(output: &str) -> Vec<(String, u32)> {
 pub fn running_processes() -> Vec<(String, u32)> {
     #[cfg(windows)]
     {
-        match Command::new("tasklist")
+        match hidden_command("tasklist")
             .args(["/FO", "CSV", "/NH"])
             .output()
         {
